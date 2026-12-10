@@ -15,7 +15,6 @@ import android.widget.EditText
 
 class PasscodeDialog(act : Activity, firstrun : Boolean) extends AlertDialog(act)
 		with DialogInterface.OnClickListener 
-		with DialogInterface.OnCancelListener
 		with TextWatcher
 		with View.OnFocusChangeListener
 		{
@@ -46,7 +45,6 @@ class PasscodeDialog(act : Activity, firstrun : Boolean) extends AlertDialog(act
 
 	setButton(DialogInterface.BUTTON_POSITIVE, act.getString(android.R.string.ok), this)
 	setButton(DialogInterface.BUTTON_NEUTRAL, act.getString(R.string.p_passreq), this)
-	setOnCancelListener(this)
 
 	override def onCreate(savedInstanceState: Bundle) {
 		super.onCreate(savedInstanceState)
@@ -66,14 +64,8 @@ class PasscodeDialog(act : Activity, firstrun : Boolean) extends AlertDialog(act
 			saveFirstRun(false)
 			act.startActivity(new Intent(Intent.ACTION_VIEW,
 				Uri.parse(act.getString(R.string.passcode_url))))
-		case _ =>
-			cancelled()
+		case _ => ()
 		}
-	}
-
-	// DialogInterface.OnCancelListener
-	override def onCancel(d : DialogInterface) {
-		cancelled()
 	}
 
 	// TextWatcher
@@ -128,10 +120,4 @@ class PasscodeDialog(act : Activity, firstrun : Boolean) extends AlertDialog(act
 		pe.commit()
 	}
 
-	def cancelled() {
-		if (firstrun) {
-			Log.d("PasscodeDialog", "closing parent activity")
-			act.finish()
-		}
-	}
 }

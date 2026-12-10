@@ -48,7 +48,6 @@ trait UIHelper extends Activity
 
 	var menu_id : Int = -1
 	lazy val prefs = new PrefsWrapper(this)
-	var openedPrefs = false
 
 	// thx to http://robots.thoughtbot.com/post/5836463058/scala-a-better-java-for-android
 	def findView[WidgetType] (id : Int) : WidgetType = {
@@ -81,15 +80,9 @@ trait UIHelper extends Activity
 		MapModes.startMap(this, prefs, call)
 	}
 
-	def openPrefs(toastId : Int, act : Class[_]) {
-		if (openedPrefs) {
-			// only open prefs once, exit app afterwards
-			finish()
-		} else {
-			startActivity(new Intent(this, act));
-			Toast.makeText(this, toastId, Toast.LENGTH_SHORT).show()
-			openedPrefs = true
-		}
+	private def openPrefs(toastId : Int, act : Class[_]) {
+		startActivity(new Intent(this, act))
+		Toast.makeText(this, toastId, Toast.LENGTH_SHORT).show()
 	}
 	def currentListOfPermissions() : Array[String] = {
 		val bi_perms = AprsBackend.defaultBackendPermissions(prefs)
@@ -116,7 +109,8 @@ trait UIHelper extends Activity
 		// nop
 	}
 	def startAprsService(action : Int): Unit = {
-		checkPermissions(currentListOfPermissions(), action)
+		if (checkConfig(openSettings = true))
+			checkPermissions(currentListOfPermissions(), action)
 	}
 
 	// manual stop: remember shutdown for next reboot
@@ -208,7 +202,7 @@ trait UIHelper extends Activity
 		}
 	}
 
-	def checkConfig() : Boolean = {
+	def checkConfig(openSettings : Boolean = false) : Boolean = {
 		val callsign = prefs.getCallsign()
 		val passcode = prefs.getPasscode()
 		if (callsign == "" || prefs.getBoolean("firstrun", true)) {
@@ -228,8 +222,10 @@ trait UIHelper extends Activity
 				prefs.prefs.edit()
 					.putString("loc_source", "manual")
 					.commit()
-				startActivity(new Intent(this, classOf[LocationPrefs]));
-				false
+				if (openSettings) {
+					startActivity(new Intent(this, classOf[LocationPrefs]))
+					return false
+				}
 			} else if (!has_gps) {
 				Log.d("checkConfig", "does not have GPS, switching to netloc")
 				prefs.prefs.edit()
@@ -238,23 +234,24 @@ trait UIHelper extends Activity
 					.commit()
 			}
 		}
-		if (passcodeConfigRequired(callsign, passcode)) {
-			openPrefs(R.string.wrongpasscode, classOf[BackendPrefs])
-			return false
-		}
-
-		if (prefs.getStringInt("interval", 10) < 1) {
-			openPrefs(R.string.mininterval, classOf[PrefsAct])
-			return false
-		}
 		if (prefs.getString("proto", null) == null) {
-			// upgrade to 1.4+, need to set "proto" and "link"/"aprsis"
-			val proto_link_aprsis = AprsBackend.backend_upgrade(prefs.getString("backend", "tcp")).split("-")
+			// Upgrade the legacy connection preference before validating it.
+			val backend = prefs.getString("backend", "tcp")
+			val connection = AprsBackend.backend_upgrade.getOrElse(backend,
+				AprsBackend.backend_upgrade("tcp")).split("-")
 			prefs.prefs.edit()
-				.putString("proto", proto_link_aprsis(0))
-				.putString("link", proto_link_aprsis(1))
-				.putString("aprsis", proto_link_aprsis(2))
+				.putString("proto", connection(0))
+				.putString("link", connection(1))
+				.putString("aprsis", connection(2))
 				.commit()
+		}
+		if (passcodeConfigRequired(callsign, passcode)) {
+			if (openSettings) openPrefs(R.string.wrongpasscode, classOf[BackendPrefs])
+			return false
+		}
+		if (prefs.getStringInt("interval", 10) < 1) {
+			if (openSettings) openPrefs(R.string.mininterval, classOf[PrefsAct])
+			return false
 		}
 		true
 	}

@@ -1,6 +1,6 @@
 # VARA HF audio in APRSdroid
 
-Select **VARA HF Audio** as the connection protocol on Android 5.0 or later.
+Select **VARA HF (VOX)** as the connection protocol on Android 5.0 or later.
 Connect your radio's receive and transmit audio to Android and configure the
 radio or interface for VOX. The mode uses the Android system input and media
 output at 48 kHz. Check the audio level and VOX timing with another VARA HF
