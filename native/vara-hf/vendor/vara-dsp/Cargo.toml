@@ -1,0 +1,16 @@
+[package]
+name = "vara-dsp"
+version = "0.1.28"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+miniz_oxide = "0.8"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+num-complex = "0.4"
+rustfft = "6"
+rayon = "1"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -194,7 +194,7 @@
 	    </intent-filter>
 	</activity>
 	<service android:name=".AprsService" android:label="@string/aprsservice"
-		android:foregroundServiceType="location"
+		android:foregroundServiceType="location|microphone"
 		tools:ignore="ExportedService"
 		android:exported="true"
 		>

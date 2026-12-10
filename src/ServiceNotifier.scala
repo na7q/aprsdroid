@@ -2,6 +2,7 @@ package org.aprsdroid.app
 
 import _root_.android.app.{Notification, NotificationChannel, NotificationManager, PendingIntent, Service}
 import _root_.android.content.{Context, Intent}
+import _root_.android.content.pm.ServiceInfo
 import _root_.android.net.Uri
 import _root_.android.os.Build
 import _root_.android.os.Vibrator
@@ -115,8 +116,16 @@ class ServiceNotifier {
 		getNotificationMgr(ctx).notify(SERVICE_NOTIFICATION, n)
 	}
 
-	def start(ctx : Service, status : String) = {
-		ctx.startForeground(SERVICE_NOTIFICATION, newNotification(ctx, status))
+	def start(ctx : Service, status : String, recordAudio : Boolean = false) {
+		val notification = newNotification(ctx, status)
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			val serviceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION |
+				(if (recordAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+					ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+			ctx.startForeground(SERVICE_NOTIFICATION, notification, serviceType)
+		} else {
+			ctx.startForeground(SERVICE_NOTIFICATION, notification)
+		}
 	}
 
 	def stop(ctx : Service) = {

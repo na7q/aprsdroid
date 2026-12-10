@@ -68,6 +68,12 @@ object AprsBackend {
 			Set(),
 			CAN_XMIT,
 			PASSCODE_REQUIRED),
+		"varahf" -> new BackendInfo(
+			(s, p) => new VaraHfUploader(s, p),
+			0,
+			Set(Manifest.permission.RECORD_AUDIO),
+			CAN_DUPLEX,
+			PASSCODE_NONE),
 		"vox" -> new BackendInfo(
 			(s, p) => new AfskUploader(s, p),
 			0,
@@ -126,6 +132,9 @@ object AprsBackend {
 		"afsk" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(s, is, os),
 			R.xml.proto_afsk, "afsk"),
+		"varahf" -> new ProtoInfo(
+			(s, is, os) => new AfskProto(s, is, os),
+			R.xml.proto_varahf, null),
 		"kiss" -> new ProtoInfo(
 			(s, is, os) => new KissProto(s, is, os),
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.xml.proto_kiss_ble else R.xml.proto_kiss, "link"),

@@ -129,7 +129,7 @@ android {
 			renderscript.srcDirs = ['src']
 			res.srcDirs = ['res']
 			assets.srcDirs = ['assets']
-			jniLibs.srcDirs = ['libs', 'lib']
+			jniLibs.srcDirs = ['libs', 'lib', "$buildDir/varaHf/jniLibs"]
 		}
 		androidTest {
 			java.srcDirs = ['androidTest/java']
@@ -143,6 +143,14 @@ android {
 		disable 'InvalidPackage'
 	}
 }
+
+task buildVaraHf(type: Exec) {
+    inputs.files fileTree('native/vara-hf') { exclude 'target/**' }
+    outputs.dir "$buildDir/varaHf/jniLibs"
+    environment 'CARGO_TARGET_DIR', "$buildDir/varaHf/target"
+    commandLine 'bash', 'native/vara-hf/build-android.sh', "$buildDir/varaHf/jniLibs"
+}
+preBuild.dependsOn buildVaraHf
 
 play {
 	serviceAccountCredentials = file('play-publish-credentials.json')

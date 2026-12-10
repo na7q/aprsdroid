@@ -258,6 +258,8 @@
 <string name="p_hwacceleration_title">Enable Hardware Acceleration</string>
 <!-- array of connection types -->
 <string name="p_conn_aprsis">Internet (APRS-IS)</string>
+<string name="p_conn_varahf">VARA HF Audio</string>
+<string name="p_varahf_audio_summary">Connect your radio audio to Android and use radio VOX for transmit. VARA HF broadcasts use a 500 Hz waveform.</string>
 <string name="p_conn_afsk">Audio (AFSK)</string>
 <string name="p_conn_kiss">TNC (KISS)</string>
 <string name="p_conn_tnc2">TNC (plaintext TNC2)</string>
