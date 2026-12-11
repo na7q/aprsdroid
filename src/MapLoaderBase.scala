@@ -38,6 +38,8 @@ trait MapLoaderBase extends MapMenuHelper {
         registerReceiver(locReceiver, new IntentFilter(AprsService.UPDATE))
     }
 
+    protected def loadMovementHistory = false
+
     def load_stations(i : Intent) = {
         import StorageDatabase.Station._
 
@@ -45,6 +47,19 @@ trait MapLoaderBase extends MapMenuHelper {
 
         val age_ts = (System.currentTimeMillis - prefs.getShowAge()).toString
         val filter = if (showObjects) "TS > ? OR CALL=?" else "(ORIGIN IS NULL AND TS > ?) OR CALL=?"
+        val history = scala.collection.mutable.Map.empty[String, ArrayBuffer[Point]]
+        if (loadMovementHistory) {
+            val positions = db.getAllStaPositions(age_ts)
+            try {
+                import StorageDatabase.Position
+                while (positions.moveToNext()) {
+                    val call = positions.getString(Position.COLUMN_CALL)
+                    val points = history.getOrElseUpdate(call, new ArrayBuffer[Point]())
+                    points += new Point(positions.getInt(Position.COLUMN_LAT) / 1000000.0d,
+                        positions.getInt(Position.COLUMN_LON) / 1000000.0d)
+                }
+            } finally positions.close()
+        }
         val c = db.getStations(filter, Array(age_ts, targetcall), null)
         c.moveToFirst()
         while (!c.isAfterLast()) {
@@ -61,7 +76,7 @@ trait MapLoaderBase extends MapMenuHelper {
             if (call != null && !call.isEmpty)
                 s.add(newStation(call, origin, symbol, lat/1000000.0d, lon/1000000.0d,
                     qrg, comment, speed, cse,
-                    null))
+                    history.getOrElse(call, new ArrayBuffer[Point]())))
             c.moveToNext()
         }
         c.close()

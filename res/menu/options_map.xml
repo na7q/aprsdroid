@@ -21,6 +21,7 @@
 					android:title="@string/map_satellite" />
 				<item android:id="@+id/mapsforge"
 					android:title="@string/map_osm" />
+				<item android:id="@+id/maplibre" android:title="@string/map_maplibre" />
 			</group>
 		</menu>
 	</item>

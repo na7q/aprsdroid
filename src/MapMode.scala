@@ -1,5 +1,7 @@
 package org.aprsdroid.app
 
+import android.app.ActivityManager
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,6 +20,7 @@ object MapModes {
 		all_mapmodes += new GoogleMapMode("google", R.id.normal, null, GoogleMap.MAP_TYPE_NORMAL)
 		all_mapmodes += new GoogleMapMode("satellite", R.id.satellite, null, GoogleMap.MAP_TYPE_HYBRID)
 		all_mapmodes += new MapsforgeOnlineMode("osm", R.id.mapsforge, null, "TODO")
+		all_mapmodes += new MapLibreMode
 	}
 
 	def reloadOfflineMaps(ctx : Context) {
@@ -90,3 +93,12 @@ class MapsforgeFileMode(tag : String, menu_id : Int, title : String, val file : 
 		extends MapMode(tag, menu_id, title, classOf[MapAct]) {
 }
 
+
+
+class MapLibreMode extends MapMode("maplibre", R.id.maplibre, null, classOf[MapLibreAct]) {
+	override def isAvailable(ctx : Context): Boolean = {
+		val manager = ctx.getSystemService(Context.ACTIVITY_SERVICE).asInstanceOf[ActivityManager]
+		Build.VERSION.SDK_INT >= 21 && manager != null &&
+			manager.getDeviceConfigurationInfo().reqGlEsVersion >= 0x00030000
+	}
+}
