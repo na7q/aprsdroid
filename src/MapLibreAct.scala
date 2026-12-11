@@ -3,7 +3,8 @@ package org.aprsdroid.app
 import java.util.ArrayList
 
 import android.app.{Activity, AlertDialog}
-import android.content.DialogInterface
+import android.content.{Context, DialogInterface}
+import android.net.ConnectivityManager
 import android.graphics.{Bitmap, Canvas, Color, Paint, Typeface}
 import android.os.Bundle
 import android.view.{KeyEvent, View}
@@ -35,6 +36,9 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private var zoomToStation = false
 	private var usingEmptyStyle = false
 	private lazy val loading = findViewById[View](R.id.loading)
+	private val styleTimeout = new Runnable {
+		override def run(): Unit = loadFallback(showMessage = true)
+	}
 	override protected def loadMovementHistory = true
 
 	override def onCreate(savedState: Bundle): Unit = {
@@ -52,13 +56,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 		mapView = findViewById[MapView](R.id.mapview)
 		mapView.onCreate(savedState)
 		mapView.addOnDidFailLoadingMapListener(new MapView.OnDidFailLoadingMapListener {
-			override def onDidFailLoadingMap(error: String): Unit = {
-				if (map != null && style == null && !usingEmptyStyle && !isFinishing) {
-					usingEmptyStyle = true
-					Toast.makeText(MapLibreAct.this, R.string.map_maplibre_style_failed, Toast.LENGTH_LONG).show()
-					map.setStyle(new Style.Builder().fromJson(emptyStyle), styleLoaded)
-				}
-			}
+			override def onDidFailLoadingMap(error: String): Unit =
+				loadFallback(showMessage = true)
 		})
 		mapView.getMapAsync(new OnMapReadyCallback {
 			override def onMapReady(ready: MapLibreMap): Unit = {
@@ -92,15 +91,31 @@ class MapLibreAct extends Activity with MapLoaderBase {
 					override def onMapLongClick(point: LatLng): Boolean =
 						selectStation(point)(openDetails)
 				})
-				map.setStyle(new Style.Builder().fromUri(styleUrl), styleLoaded)
+				val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE).asInstanceOf[ConnectivityManager]
+				if (Option(connectivity.getActiveNetworkInfo).exists(_.isConnected)) {
+					mapView.postDelayed(styleTimeout, 12000)
+					map.setStyle(new Style.Builder().fromUri(styleUrl), styleLoaded)
+				} else {
+					loadFallback(showMessage = false)
+				}
 				startLoading()
 			}
 		})
 	}
 
+	private def loadFallback(showMessage: Boolean): Unit = {
+		if (map == null || style != null || usingEmptyStyle || isFinishing) return
+		usingEmptyStyle = true
+		mapView.removeCallbacks(styleTimeout)
+		if (showMessage)
+			Toast.makeText(this, R.string.map_maplibre_style_failed, Toast.LENGTH_LONG).show()
+		map.setStyle(new Style.Builder().fromJson(emptyStyle), styleLoaded)
+	}
+
 	private val styleLoaded = new Style.OnStyleLoaded {
 		override def onStyleLoaded(loaded: Style): Unit = {
 			if (isFinishing) return
+			mapView.removeCallbacks(styleTimeout)
 			style = loaded
 			registeredSymbols.clear()
 			registeredLabels.clear()
@@ -295,7 +310,13 @@ class MapLibreAct extends Activity with MapLoaderBase {
 		super.onPause()
 	}
 	override def onStop(): Unit = { if (mapView != null) mapView.onStop(); super.onStop() }
-	override def onDestroy(): Unit = { if (mapView != null) mapView.onDestroy(); super.onDestroy() }
+	override def onDestroy(): Unit = {
+		if (mapView != null) {
+			mapView.removeCallbacks(styleTimeout)
+			mapView.onDestroy()
+		}
+		super.onDestroy()
+	}
 	override def onLowMemory(): Unit = { super.onLowMemory(); if (mapView != null) mapView.onLowMemory() }
 	override def onSaveInstanceState(state: Bundle): Unit = {
 		super.onSaveInstanceState(state)
