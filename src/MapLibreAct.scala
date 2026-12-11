@@ -28,7 +28,6 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private var mapView: MapView = _
 	private val dataSource = "aprs-station-data"
 	private val registeredSymbols = mutable.Set.empty[String]
-	private val registeredLabels = mutable.Set.empty[String]
 	private lazy val metrics = getResources.getDisplayMetrics
 	private var map: MapLibreMap = _
 	private var style: Style = _
@@ -78,14 +77,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 					}
 				})
 				map.addOnMapClickListener(new MapLibreMap.OnMapClickListener {
-					override def onMapClick(point: LatLng): Boolean = selectStation(point) { call =>
-						if (call == targetcall) openDetails(call)
-						else {
-							startFollowStation(call)
-							followStation()
-							reloadMap()
-						}
-					}
+					override def onMapClick(point: LatLng): Boolean = handleStationTap(point)
 				})
 				map.addOnMapLongClickListener(new MapLibreMap.OnMapLongClickListener {
 					override def onMapLongClick(point: LatLng): Boolean =
@@ -118,9 +110,9 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			mapView.removeCallbacks(styleTimeout)
 			style = loaded
 			registeredSymbols.clear()
-			registeredLabels.clear()
 			style.addSource(new GeoJsonSource(dataSource))
 			style.addLayer(new LineLayer("aprs-trails", dataSource)
+				.withFilter(matches(get("role"), literal("line")))
 				.withProperties(lineColor(0xffc43d32), lineWidth(2.5f), lineOpacity(0.75f)))
 			style.addLayer(new CircleLayer("aprs-trail-points", dataSource)
 				.withFilter(matches(get("role"), literal("trail")))
@@ -132,16 +124,17 @@ class MapLibreAct extends Activity with MapLoaderBase {
 					.withProperties(iconImage(image(get("symbol"))),
 						iconAllowOverlap(true), iconIgnorePlacement(true),
 						iconPitchAlignment("viewport"), iconRotationAlignment("viewport")))
-				val callsigns = new SymbolLayer("aprs-callsigns", dataSource)
-					.withFilter(stationFilter)
-					.withProperties(iconImage(image(get("label"))), iconAnchor("top"),
-						iconOffset(Array[java.lang.Float](0f, 14f)),
-						iconAllowOverlap(true), iconIgnorePlacement(true),
-						iconPitchAlignment("viewport"), iconRotationAlignment("viewport"))
-				callsigns.setMinZoom(8f)
-				style.addLayer(callsigns)
 			}
 			renderStations()
+		}
+	}
+
+	private def handleStationTap(point: LatLng): Boolean = selectStation(point) { call =>
+		if (call == targetcall) openDetails(call)
+		else {
+			startFollowStation(call)
+			followStation()
+			reloadMap()
 		}
 	}
 
@@ -173,8 +166,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			.put("geometry", new JSONObject().put("type", kind).put("coordinates", points))
 			.put("properties", new JSONObject().put("role", role))
 
-	// Use a local bitmap for the callsign so the renderer does not need to fetch glyphs.
-	private def callsignBitmap(call: String): Bitmap = {
+	// Center the icon in the sprite, with the callsign drawn beneath it.
+	private def stationBitmap(symbol: String, call: String): Bitmap = {
 		val density = metrics.density
 		val paint = new Paint(Paint.ANTI_ALIAS_FLAG)
 		paint.setTextSize(12 * density)
@@ -182,54 +175,55 @@ class MapLibreAct extends Activity with MapLoaderBase {
 		paint.setStrokeWidth(2 * density)
 		val font = paint.getFontMetrics
 		val padding = 2 * density
-		val width = math.ceil(paint.measureText(call) + 2 * padding).toInt
-		val height = math.ceil(font.descent - font.ascent + 2 * padding).toInt
+		val iconSize = math.max(1, (24 * density).round)
+		val textWidth = paint.measureText(call)
+		val width = math.max(iconSize, math.ceil(textWidth + 2 * padding).toInt)
+		val height = 2 * math.ceil(iconSize / 2f + font.descent - font.ascent + 2 * padding).toInt
 		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 		bitmap.setDensity(metrics.densityDpi)
 		val canvas = new Canvas(bitmap)
-		val baseline = padding - font.ascent
+		val icon = symbol2bitmap(symbol, iconSize)
+		icon.setDensity(metrics.densityDpi)
+		canvas.drawBitmap(icon, (width - iconSize) / 2f, (height - iconSize) / 2f, null)
+		val x = (width - textWidth) / 2f
+		val baseline = (height + iconSize) / 2f + padding - font.ascent
 		paint.setStyle(Paint.Style.STROKE)
 		paint.setColor(Color.WHITE)
-		canvas.drawText(call, padding, baseline, paint)
+		canvas.drawText(call, x, baseline, paint)
 		paint.setStyle(Paint.Style.FILL)
 		paint.setColor(Color.BLACK)
-		canvas.drawText(call, padding, baseline, paint)
+		canvas.drawText(call, x, baseline, paint)
 		bitmap
 	}
 
 	private def renderStations(): Unit = {
 		if (style == null || isFinishing) return
 		val features = new JSONArray()
-		val activeLabels = mutable.Set.empty[String]
+		val activeSymbols = mutable.Set.empty[String]
 		for (station <- stations.asScala) {
 			if (station.movelog.size >= 2) {
 				val points = new JSONArray()
 				station.movelog.foreach(p => points.put(coordinates(p.lat, p.lon)))
-				features.put(feature("LineString", points, "trail"))
+				features.put(feature("LineString", points, "line"))
 				features.put(feature("MultiPoint", points, "trail"))
 			}
 			if (!isCoordinateChooser) {
 				val symbol = if (station.symbol != null && station.symbol.length == 2)
 					validateSymbol(station.symbol) else "/."
-				val symbolId = "aprs-symbol-" + symbol(0).toInt + "-" + symbol(1).toInt
-				val labelId = "aprs-call-" + station.call
-				if (registeredSymbols.add(symbolId)) {
-					val icon = symbol2bitmap(symbol, math.max(1, (24 * metrics.density).round))
-					icon.setDensity(metrics.densityDpi)
-					style.addImage(symbolId, icon)
-				}
-				if (registeredLabels.add(labelId)) style.addImage(labelId, callsignBitmap(station.call))
-				activeLabels += labelId
+				val symbolId = "aprs-symbol-" + symbol(0).toInt + "-" + symbol(1).toInt + "-" + station.call
+				if (registeredSymbols.add(symbolId))
+					style.addImage(symbolId, stationBitmap(symbol, station.call))
+				activeSymbols += symbolId
 				val marker = feature("Point", coordinates(station.lat, station.lon), "station")
-				marker.getJSONObject("properties").put("symbol", symbolId).put("label", labelId)
+				marker.getJSONObject("properties").put("symbol", symbolId)
 				features.put(marker)
 			}
 		}
 		style.getSourceAs[GeoJsonSource](dataSource).setGeoJson(
 			new JSONObject().put("type", "FeatureCollection").put("features", features).toString)
-		(registeredLabels -- activeLabels).foreach { label =>
-			style.removeImage(label)
-			registeredLabels -= label
+		(registeredSymbols -- activeSymbols).foreach { id =>
+			style.removeImage(id)
+			registeredSymbols -= id
 		}
 	}
 
