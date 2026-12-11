@@ -180,7 +180,7 @@ public:
 
 private:
     Handle data;
-    GLuint program = 0, vao = 0;
+    GLuint program = 0, vertexBuffer = 0;
     GLint bounds = -1, bottom = -1;
     std::unordered_map<std::shared_ptr<Sprite>, GLuint> textures;
 };
