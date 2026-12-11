@@ -8,7 +8,7 @@ import org.mapsforge.v3.android.maps.DebugSettings;
 import org.mapsforge.v3.android.maps.mapgenerator.JobParameters;
 import org.mapsforge.v3.android.maps.mapgenerator.MapGeneratorJob;
 import org.mapsforge.v3.android.maps.mapgenerator.databaserenderer.DatabaseRenderer;
-import org.mapsforge.v3.android.maps.rendertheme.InternalRenderTheme;
+import org.mapsforge.v3.android.maps.mapgenerator.JobTheme;
 import org.mapsforge.v3.core.Tile;
 import org.mapsforge.v3.map.reader.MapDatabase;
 
@@ -181,11 +181,24 @@ final class OfflineRasterTiles implements Closeable {
         public void close() { database.close(); }
     }
 
+    private enum BundledTheme implements JobTheme {
+        OSMARENDER;
+
+        public String getRelativePathPrefix() {
+            return "/org/mapsforge/android/maps/rendertheme/osmarender/";
+        }
+
+        public InputStream getRenderThemeAsStream() {
+            // The V3 theme is packaged with the app, not with Android's Thread class.
+            return OfflineRasterTiles.class.getResourceAsStream(getRelativePathPrefix() + "osmarender.xml");
+        }
+    }
+
     private static final class MapsforgeSource implements Source {
         private final File file;
         private final MapDatabase database = new MapDatabase();
         private final DatabaseRenderer renderer = new DatabaseRenderer();
-        private final JobParameters parameters = new JobParameters(InternalRenderTheme.OSMARENDER, 1f);
+        private final JobParameters parameters = new JobParameters(BundledTheme.OSMARENDER, 1f);
         private final DebugSettings debug = new DebugSettings(false, false, false);
         private final Bitmap bitmap;
         private final ByteArrayOutputStream png = new ByteArrayOutputStream();
