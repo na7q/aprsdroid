@@ -35,6 +35,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private var stations = new ArrayList[Station]()
 	private var zoomToStation = false
 	private var usingEmptyStyle = false
+	private var offlineTiles: OfflineRasterTiles = _
+	private var mapPreferences: Option[String] = None
 	private lazy val loading = findViewById[View](R.id.loading)
 	private val styleTimeout = new Runnable {
 		override def run(): Unit = loadFallback(showMessage = true)
@@ -84,16 +86,57 @@ class MapLibreAct extends Activity with MapLoaderBase {
 					override def onMapLongClick(point: LatLng): Boolean =
 						selectStation(point)(openDetails)
 				})
-				val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE).asInstanceOf[ConnectivityManager]
-				if (Option(connectivity.getActiveNetworkInfo).exists(_.isConnected)) {
-					mapView.postDelayed(styleTimeout, 12000)
-					map.setStyle(new Style.Builder().fromUri(styleUrl), styleLoaded)
-				} else {
-					loadFallback(showMessage = false)
-				}
+				reloadBasemap()
 				startLoading()
 			}
 		})
+	}
+
+	private def closeOfflineTiles(): Unit = {
+		if (offlineTiles != null) {
+			offlineTiles.close()
+			offlineTiles = null
+			MapLibre.setConnected(null)
+		}
+	}
+
+	private def reloadBasemap(): Unit = {
+		val path = if (prefs.isOfflineMap()) prefs.getTilePath() else ""
+		if (mapPreferences.contains(path)) return
+		mapPreferences = Some(path)
+		mapView.removeCallbacks(styleTimeout)
+		style = null
+		usingEmptyStyle = false
+		closeOfflineTiles()
+		if (path.nonEmpty) {
+			try {
+				offlineTiles = OfflineRasterTiles.open(path)
+				val local = new JSONObject(emptyStyle)
+				local.getJSONObject("sources").put("offline-aprs", new JSONObject()
+					.put("type", "raster").put("tileSize", 256)
+					.put("maxzoom", offlineTiles.maxZoom())
+					.put("tiles", new JSONArray().put(offlineTiles.url())))
+				local.getJSONArray("layers").put(new JSONObject()
+					.put("id", "offline-basemap").put("type", "raster").put("source", "offline-aprs")
+					.put("paint", new JSONObject().put("raster-fade-duration", 0)))
+				// The tile endpoint is local and works in airplane mode.
+				MapLibre.setConnected(java.lang.Boolean.TRUE)
+				map.setStyle(new Style.Builder().fromJson(local.toString), styleLoaded)
+				return
+			} catch {
+				case scala.util.control.NonFatal(error) =>
+					android.util.Log.w("MapLibreAct", "Could not open offline map", error)
+					closeOfflineTiles()
+					Toast.makeText(this, R.string.map_maplibre_offline_failed, Toast.LENGTH_LONG).show()
+			}
+		}
+		val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE).asInstanceOf[ConnectivityManager]
+		if (Option(connectivity.getActiveNetworkInfo).exists(_.isConnected)) {
+			mapView.postDelayed(styleTimeout, 12000)
+			map.setStyle(new Style.Builder().fromUri(styleUrl), styleLoaded)
+		} else {
+			loadFallback(showMessage = false)
+		}
 	}
 
 	private def loadFallback(showMessage: Boolean): Unit = {
@@ -255,7 +298,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	}
 
 	override def setMapMode(mode: MapMode): Unit = {
-		if (!mode.isInstanceOf[MapLibreMode]) super.setMapMode(mode)
+		if (mode.viewClass != classOf[MapLibreAct]) super.setMapMode(mode)
 	}
 
 	override def loadMapViewPosition(lat: Float, lon: Float, zoom: Float): Unit =
@@ -289,7 +332,10 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			setVolumeControls()
 			mapView.onResume()
 			showCoordinates()
-			if (map != null) reloadMap()
+			if (map != null) {
+				reloadBasemap()
+				reloadMap()
+			}
 		}
 	}
 	override def onPause(): Unit = {
@@ -306,6 +352,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			mapView.removeCallbacks(styleTimeout)
 			mapView.onDestroy()
 		}
+		closeOfflineTiles()
 		if (aprsLayer != null) aprsLayer.close()
 		super.onDestroy()
 	}

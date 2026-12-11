@@ -19,7 +19,9 @@ object MapModes {
 			return
 		all_mapmodes += new GoogleMapMode("google", R.id.normal, null, GoogleMap.MAP_TYPE_NORMAL)
 		all_mapmodes += new GoogleMapMode("satellite", R.id.satellite, null, GoogleMap.MAP_TYPE_HYBRID)
-		all_mapmodes += new MapsforgeOnlineMode("osm", R.id.mapsforge, null, "TODO")
+		all_mapmodes += (if (new MapLibreMode().isAvailable(ctx))
+			new MapMode("osm", R.id.mapsforge, null, classOf[MapLibreAct])
+		else new MapsforgeOnlineMode("osm", R.id.mapsforge, null, "TODO"))
 		all_mapmodes += new MapLibreMode
 	}
 
