@@ -17,5 +17,5 @@ for abi in armeabi-v7a arm64-v8a x86 x86_64; do
     "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}21-clang++" \
         -std=c++17 -O2 -fPIC -shared -static-libstdc++ -Wl,--exclude-libs,ALL \
         -Wl,-z,max-page-size=16384 "$(dirname "$0")/overlay.cpp" \
-        -lGLESv3 -ljnigraphics -o "$out/$abi/libaprsdroid_maplibre.so"
+        -lGLESv2 -ljnigraphics -o "$out/$abi/libaprsdroid_maplibre.so"
 done

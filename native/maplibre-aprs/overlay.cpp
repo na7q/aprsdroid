@@ -1,6 +1,6 @@
 // CustomLayerHost ABI from MapLibre Native android-v11.8.8 (BSD-2-Clause).
 #include <android/bitmap.h>
-#include <GLES3/gl3.h>
+#include <GLES2/gl2.h>
 #include <jni.h>
 #include <algorithm>
 #include <array>
@@ -61,22 +61,22 @@ public:
     explicit Overlay(Handle data) : data(std::move(data)) {}
 
     void initialize() override {
-        constexpr auto vertex = R"(#version 300 es
+        constexpr auto vertex = R"(
+            attribute vec2 corner;
             uniform vec4 bounds;
-            out vec2 uv;
+            varying vec2 uv;
             void main() {
-                uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+                uv = corner;
                 gl_Position = vec4(mix(bounds.xy, bounds.zw, uv), 0.0, 1.0);
             })";
-        constexpr auto fragment = R"(#version 300 es
+        constexpr auto fragment = R"(
             precision mediump float;
             uniform sampler2D sprite;
             uniform float bottom;
-            in vec2 uv;
-            out vec4 color;
+            varying vec2 uv;
             void main() {
                 if (uv.y > bottom) discard;
-                color = texture(sprite, uv);
+                gl_FragColor = texture2D(sprite, uv);
             })";
         const auto vs = compile(GL_VERTEX_SHADER, vertex);
         const auto fs = compile(GL_FRAGMENT_SHADER, fragment);
@@ -84,13 +84,17 @@ public:
             program = glCreateProgram();
             glAttachShader(program, vs);
             glAttachShader(program, fs);
+            glBindAttribLocation(program, 0, "corner");
             glLinkProgram(program);
             GLint linked = GL_FALSE;
             glGetProgramiv(program, GL_LINK_STATUS, &linked);
             if (linked) {
                 bounds = glGetUniformLocation(program, "bounds");
                 bottom = glGetUniformLocation(program, "bottom");
-                glGenVertexArrays(1, &vao);
+                constexpr GLfloat corners[] = {0, 0, 1, 0, 0, 1, 1, 1};
+                glGenBuffers(1, &vertexBuffer);
+                glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+                glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
             } else {
                 glDeleteProgram(program);
                 program = 0;
@@ -108,7 +112,9 @@ public:
             stations = data->stations;
         }
         glUseProgram(program);
-        glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_CULL_FACE);
@@ -147,6 +153,7 @@ public:
             glUniform1f(bottom, frame.zoom >= 8 ? 1.f : .5f + 12.f * density / sprite.height);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         }
+        glDisableVertexAttribArray(0);
         for (auto it = textures.begin(); it != textures.end();) {
             if (it->first.use_count() == 1) {
                 glDeleteTextures(1, &it->second);
@@ -159,12 +166,12 @@ public:
 
     void contextLost() override {
         textures.clear();
-        program = vao = 0;
+        program = vertexBuffer = 0;
     }
 
     void deinitialize() override {
         for (const auto& entry : textures) glDeleteTextures(1, &entry.second);
-        glDeleteVertexArrays(1, &vao);
+        glDeleteBuffers(1, &vertexBuffer);
         glDeleteProgram(program);
         contextLost();
     }
