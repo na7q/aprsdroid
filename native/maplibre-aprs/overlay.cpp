@@ -1,0 +1,232 @@
+// CustomLayerHost ABI from MapLibre Native android-v11.8.8 (BSD-2-Clause).
+#include <android/bitmap.h>
+#include <GLES3/gl3.h>
+#include <jni.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+namespace mbgl::style {
+struct CustomLayerRenderParameters {
+    double width, height, latitude, longitude, zoom, bearing, pitch, fieldOfView;
+    std::array<double, 16> projectionMatrix;
+};
+
+class CustomLayerHost {
+public:
+    virtual ~CustomLayerHost() = default;
+    virtual void initialize() = 0;
+    virtual void render(const CustomLayerRenderParameters&) = 0;
+    virtual void contextLost() = 0;
+    virtual void deinitialize() = 0;
+};
+}
+
+namespace {
+constexpr double pi = 3.14159265358979323846;
+
+struct Sprite {
+    int width, height;
+    std::vector<uint8_t> rgba;
+};
+struct Station {
+    double x, y;
+    std::shared_ptr<Sprite> sprite;
+};
+struct Data {
+    std::mutex mutex;
+    std::vector<Station> stations;
+};
+using Handle = std::shared_ptr<Data>;
+
+GLuint compile(GLenum type, const char* source) {
+    const auto shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint compiled = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+    if (!compiled) {
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+class Overlay final : public mbgl::style::CustomLayerHost {
+public:
+    explicit Overlay(Handle data) : data(std::move(data)) {}
+
+    void initialize() override {
+        constexpr auto vertex = R"(#version 300 es
+            uniform vec4 bounds;
+            out vec2 uv;
+            void main() {
+                uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+                gl_Position = vec4(mix(bounds.xy, bounds.zw, uv), 0.0, 1.0);
+            })";
+        constexpr auto fragment = R"(#version 300 es
+            precision mediump float;
+            uniform sampler2D sprite;
+            uniform float bottom;
+            in vec2 uv;
+            out vec4 color;
+            void main() {
+                if (uv.y > bottom) discard;
+                color = texture(sprite, uv);
+            })";
+        const auto vs = compile(GL_VERTEX_SHADER, vertex);
+        const auto fs = compile(GL_FRAGMENT_SHADER, fragment);
+        if (vs && fs) {
+            program = glCreateProgram();
+            glAttachShader(program, vs);
+            glAttachShader(program, fs);
+            glLinkProgram(program);
+            GLint linked = GL_FALSE;
+            glGetProgramiv(program, GL_LINK_STATUS, &linked);
+            if (linked) {
+                bounds = glGetUniformLocation(program, "bounds");
+                bottom = glGetUniformLocation(program, "bottom");
+                glGenVertexArrays(1, &vao);
+            } else {
+                glDeleteProgram(program);
+                program = 0;
+            }
+        }
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+    }
+
+    void render(const mbgl::style::CustomLayerRenderParameters& frame) override {
+        if (!program || frame.width <= 0 || frame.height <= 0) return;
+        std::vector<Station> stations;
+        {
+            const std::lock_guard lock(data->mutex);
+            stations = data->stations;
+        }
+        glUseProgram(program);
+        glBindVertexArray(vao);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glActiveTexture(GL_TEXTURE0);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        const double world = 512 * std::exp2(frame.zoom);
+        const double center = (frame.longitude + 180) / 360;
+        const auto& m = frame.projectionMatrix;
+        for (const auto& station : stations) {
+            const double x = (station.x + std::round(center - station.x)) * world;
+            const double y = station.y * world;
+            const double w = m[3] * x + m[7] * y + m[15];
+            if (w <= 0) continue;
+            const double screenX = (m[0] * x + m[4] * y + m[12]) / w;
+            const double screenY = (m[1] * x + m[5] * y + m[13]) / w;
+            const auto& sprite = *station.sprite;
+            const double dx = sprite.width / (frame.width * density);
+            const double dy = sprite.height / (frame.height * density);
+            if (std::abs(screenX) > 1 + dx || std::abs(screenY) > 1 + dy) continue;
+            auto [it, inserted] = textures.try_emplace(station.sprite, 0);
+            if (inserted) {
+                glGenTextures(1, &it->second);
+                glBindTexture(GL_TEXTURE_2D, it->second);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sprite.width, sprite.height,
+                             0, GL_RGBA, GL_UNSIGNED_BYTE, sprite.rgba.data());
+            } else {
+                glBindTexture(GL_TEXTURE_2D, it->second);
+            }
+            glUniform4f(bounds, screenX - dx, screenY + dy, screenX + dx, screenY - dy);
+            glUniform1f(bottom, frame.zoom >= 8 ? 1.f : .5f + 12.f * density / sprite.height);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        }
+        for (auto it = textures.begin(); it != textures.end();) {
+            if (it->first.use_count() == 1) {
+                glDeleteTextures(1, &it->second);
+                it = textures.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    void contextLost() override {
+        textures.clear();
+        program = vao = 0;
+    }
+
+    void deinitialize() override {
+        for (const auto& entry : textures) glDeleteTextures(1, &entry.second);
+        glDeleteVertexArrays(1, &vao);
+        glDeleteProgram(program);
+        contextLost();
+    }
+
+    float density = 1;
+
+private:
+    Handle data;
+    GLuint program = 0, vao = 0;
+    GLint bounds = -1, bottom = -1;
+    std::unordered_map<std::shared_ptr<Sprite>, GLuint> textures;
+};
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_aprsdroid_app_MapLibreAprsLayer_create(JNIEnv*, jobject) {
+    return reinterpret_cast<jlong>(new Handle(std::make_shared<Data>()));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_aprsdroid_app_MapLibreAprsLayer_createHost(JNIEnv*, jobject, jlong handle, jfloat density) {
+    auto overlay = new Overlay(*reinterpret_cast<Handle*>(handle));
+    overlay->density = density;
+    return reinterpret_cast<jlong>(overlay);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_aprsdroid_app_MapLibreAprsLayer_update(JNIEnv* env, jobject, jlong handle,
+                                               jdoubleArray locations, jobjectArray bitmaps) {
+    const int count = env->GetArrayLength(bitmaps);
+    std::vector<double> coordinates(count * 2);
+    env->GetDoubleArrayRegion(locations, 0, count * 2, coordinates.data());
+    std::vector<Station> stations;
+    stations.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        auto bitmap = env->GetObjectArrayElement(bitmaps, i);
+        AndroidBitmapInfo info{};
+        void* pixels = nullptr;
+        if (AndroidBitmap_getInfo(env, bitmap, &info) == ANDROID_BITMAP_RESULT_SUCCESS &&
+            info.format == ANDROID_BITMAP_FORMAT_RGBA_8888 &&
+            AndroidBitmap_lockPixels(env, bitmap, &pixels) == ANDROID_BITMAP_RESULT_SUCCESS) {
+            auto sprite = std::make_shared<Sprite>();
+            sprite->width = info.width;
+            sprite->height = info.height;
+            const auto* start = static_cast<const uint8_t*>(pixels);
+            for (uint32_t row = 0; row < info.height; ++row) {
+                const auto* line = start + row * info.stride;
+                sprite->rgba.insert(sprite->rgba.end(), line, line + info.width * 4);
+            }
+            AndroidBitmap_unlockPixels(env, bitmap);
+            const double lat = std::clamp(coordinates[2 * i], -85.051129, 85.051129) * pi / 180;
+            stations.push_back({(coordinates[2 * i + 1] + 180) / 360,
+                                (1 - std::asinh(std::tan(lat)) / pi) / 2, std::move(sprite)});
+        }
+        env->DeleteLocalRef(bitmap);
+    }
+    auto& data = **reinterpret_cast<Handle*>(handle);
+    const std::lock_guard lock(data.mutex);
+    data.stations.swap(stations);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_aprsdroid_app_MapLibreAprsLayer_release(JNIEnv*, jobject, jlong handle) {
+    delete reinterpret_cast<Handle*>(handle);
+}

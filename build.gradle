@@ -130,7 +130,7 @@ android {
 			renderscript.srcDirs = ['src']
 			res.srcDirs = ['res']
 			assets.srcDirs = ['assets']
-			jniLibs.srcDirs = ['libs', 'lib', "$buildDir/varaHf/jniLibs"]
+			jniLibs.srcDirs = ['libs', 'lib', "$buildDir/varaHf/jniLibs", "$buildDir/maplibreAprs/jniLibs"]
 		}
 		androidTest {
 			java.srcDirs = ['androidTest/java']
@@ -151,6 +151,15 @@ task buildVaraHf(type: Exec) {
     environment 'CARGO_TARGET_DIR', "$buildDir/varaHf/target"
     commandLine 'bash', 'native/vara-hf/build-android.sh', "$buildDir/varaHf/jniLibs"
 }
+tasks.register('buildMapLibreAprs', Exec) {
+    inputs.files fileTree('native/maplibre-aprs')
+    outputs.dir "$buildDir/maplibreAprs/jniLibs"
+    commandLine 'bash', 'native/maplibre-aprs/build-android.sh', "$buildDir/maplibreAprs/jniLibs"
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn tasks.named('buildMapLibreAprs')
+}
+
 preBuild.dependsOn buildVaraHf
 
 play {

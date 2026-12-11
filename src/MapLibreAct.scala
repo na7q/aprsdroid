@@ -14,8 +14,8 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.{MapLibreMap, MapView, OnMapReadyCallback, Style}
-import org.maplibre.android.style.expressions.Expression.{eq => matches, get, image, literal}
-import org.maplibre.android.style.layers.{CircleLayer, LineLayer, SymbolLayer}
+import org.maplibre.android.style.expressions.Expression.{eq => matches, get, literal}
+import org.maplibre.android.style.layers.{CircleLayer, LineLayer}
 import org.maplibre.android.style.layers.PropertyFactory._
 import org.maplibre.android.style.sources.GeoJsonSource
 
@@ -27,7 +27,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private val emptyStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#eee"}}]}"""
 	private var mapView: MapView = _
 	private val dataSource = "aprs-station-data"
-	private val registeredSymbols = mutable.Set.empty[String]
+	private val stationSprites = mutable.Map.empty[(String, String), Bitmap]
+	private var aprsLayer: MapLibreAprsLayer = _
 	private lazy val metrics = getResources.getDisplayMetrics
 	private var map: MapLibreMap = _
 	private var style: Style = _
@@ -109,7 +110,6 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			if (isFinishing) return
 			mapView.removeCallbacks(styleTimeout)
 			style = loaded
-			registeredSymbols.clear()
 			style.addSource(new GeoJsonSource(dataSource))
 			style.addLayer(new LineLayer("aprs-trails", dataSource)
 				.withFilter(matches(get("role"), literal("line")))
@@ -118,12 +118,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 				.withFilter(matches(get("role"), literal("trail")))
 				.withProperties(circleColor(0xffc43d32), circleRadius(2f), circleOpacity(0.75f)))
 			if (!isCoordinateChooser) {
-				val stationFilter = matches(get("role"), literal("station"))
-				style.addLayer(new SymbolLayer("aprs-symbols", dataSource)
-					.withFilter(stationFilter)
-					.withProperties(iconImage(image(get("symbol"))),
-						iconAllowOverlap(true), iconIgnorePlacement(true),
-						iconPitchAlignment("viewport"), iconRotationAlignment("viewport")))
+				if (aprsLayer == null) aprsLayer = new MapLibreAprsLayer
+				style.addLayer(aprsLayer.styleLayer(metrics.density))
 			}
 			renderStations()
 		}
@@ -199,7 +195,6 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private def renderStations(): Unit = {
 		if (style == null || isFinishing) return
 		val features = new JSONArray()
-		val activeSymbols = mutable.Set.empty[String]
 		for (station <- stations.asScala) {
 			if (station.movelog.size >= 2) {
 				val points = new JSONArray()
@@ -207,23 +202,25 @@ class MapLibreAct extends Activity with MapLoaderBase {
 				features.put(feature("LineString", points, "line"))
 				features.put(feature("MultiPoint", points, "trail"))
 			}
-			if (!isCoordinateChooser) {
-				val symbol = if (station.symbol != null && station.symbol.length == 2)
-					validateSymbol(station.symbol) else "/."
-				val symbolId = "aprs-symbol-" + symbol(0).toInt + "-" + symbol(1).toInt + "-" + station.call
-				if (registeredSymbols.add(symbolId))
-					style.addImage(symbolId, stationBitmap(symbol, station.call))
-				activeSymbols += symbolId
-				val marker = feature("Point", coordinates(station.lat, station.lon), "station")
-				marker.getJSONObject("properties").put("symbol", symbolId)
-				features.put(marker)
-			}
 		}
 		style.getSourceAs[GeoJsonSource](dataSource).setGeoJson(
 			new JSONObject().put("type", "FeatureCollection").put("features", features).toString)
-		(registeredSymbols -- activeSymbols).foreach { id =>
-			style.removeImage(id)
-			registeredSymbols -= id
+		if (aprsLayer != null) {
+			val active = mutable.Set.empty[(String, String)]
+			val locations = Array.newBuilder[Double]
+			val bitmaps = Array.newBuilder[Bitmap]
+			for (station <- stations.asScala) {
+				val symbol = if (station.symbol != null && station.symbol.length == 2)
+					validateSymbol(station.symbol) else "/."
+				val key = (symbol, station.call)
+				active += key
+				locations += station.lat
+				locations += station.lon
+				bitmaps += stationSprites.getOrElseUpdate(key, stationBitmap(symbol, station.call))
+			}
+			stationSprites.retain((key, _) => active(key))
+			aprsLayer.setStations(locations.result(), bitmaps.result())
+			map.triggerRepaint()
 		}
 	}
 
@@ -309,6 +306,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			mapView.removeCallbacks(styleTimeout)
 			mapView.onDestroy()
 		}
+		if (aprsLayer != null) aprsLayer.close()
 		super.onDestroy()
 	}
 	override def onLowMemory(): Unit = { super.onLowMemory(); if (mapView != null) mapView.onLowMemory() }
