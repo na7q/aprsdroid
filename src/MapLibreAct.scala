@@ -15,7 +15,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.{MapLibreMap, MapView, OnMapReadyCallback, Style}
 import org.maplibre.android.style.expressions.Expression.{eq => matches, get, literal}
-import org.maplibre.android.style.layers.{CircleLayer, LineLayer}
+import org.maplibre.android.style.layers.{CircleLayer, CustomLayer, LineLayer}
 import org.maplibre.android.style.layers.PropertyFactory._
 import org.maplibre.android.style.sources.GeoJsonSource
 
@@ -119,7 +119,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 				.withProperties(circleColor(0xffc43d32), circleRadius(2f), circleOpacity(0.75f)))
 			if (!isCoordinateChooser) {
 				if (aprsLayer == null) aprsLayer = new MapLibreAprsLayer
-				style.addLayer(aprsLayer.styleLayer(metrics.density))
+				style.addLayer(new CustomLayer("aprs-symbols", aprsLayer.newRenderHost(metrics.density)))
 			}
 			renderStations()
 		}

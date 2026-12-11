@@ -2,7 +2,6 @@ package org.aprsdroid.app;
 
 import android.graphics.Bitmap;
 import androidx.annotation.Keep;
-import org.maplibre.android.style.layers.CustomLayer;
 
 @Keep
 final class MapLibreAprsLayer {
@@ -12,8 +11,8 @@ final class MapLibreAprsLayer {
 
     private long handle = create();
 
-    CustomLayer styleLayer(float density) {
-        return new CustomLayer("aprs-symbols", createHost(handle, density));
+    long newRenderHost(float density) {
+        return createHost(handle, density);
     }
 
     void setStations(double[] coordinates, Bitmap[] bitmaps) {
