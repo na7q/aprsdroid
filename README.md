@@ -9,7 +9,7 @@
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://na7q.com/aprsdroid-osm/)
 [![License](https://img.shields.io/badge/License-GPLv2-blue?style=for-the-badge)](https://www.gnu.org/licenses/gpl-2.0.html)
-[![Scala](https://img.shields.io/badge/Built_with-Scala-DC322F?style=for-the-badge&logo=scala&logoColor=white)](https://www.scala-lang.org/)
+[![Kotlin](https://img.shields.io/badge/Built_with-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Open Source](https://img.shields.io/badge/Open-Source-FF6B6B?style=for-the-badge)](https://github.com/na7q/aprsdroid)
 [![Work in Progress](https://img.shields.io/badge/Status-Work_in_Progress-orange?style=for-the-badge)](https://na7q.com/aprsdroid-changelog/)
 
@@ -147,13 +147,11 @@ NA7Q APRSdroid has had over 1851 downloads and the Mobile HUD has had 400 downlo
 ## 🛠️ **Development & Compilation**
 
 ### 🏗️ **Build Environment**
-APRSdroid is crafted in **Scala** using the [gradle-android-scala-plugin](https://github.com/AllBus/scala-plugin). While the compilation process is robust, please note:
-- ⏱️ Full builds take approximately **3 minutes**
-- 🔄 Incremental builds may occasionally produce non-functional APKs
-- 🗺️ **Google Maps API key required** for map functionality
+The Android application is built with Kotlin and Gradle. The build also packages the Java libraries and native modem and map components.
+Use a clean release build when preparing an APK for distribution.
 
 ### 📋 **Prerequisites**
-- ☕ **Java 8 JDK**
+- ☕ **Java 11 JDK**
 - 🐙 **Git** for version control
 - 🗺️ **Google Maps API Key** ([Get yours here](https://developers.google.com/maps/documentation/android-sdk/start)) - *Optional, only if you want Google Maps support*
 
@@ -163,7 +161,7 @@ APRSdroid is crafted in **Scala** using the [gradle-android-scala-plugin](https:
 ### 🚀 **Complete Build Instructions**
 
 ```bash
-sudo apt-get install -y git openjdk-8-jdk vim-nox wget unzip
+sudo apt-get install -y git openjdk-11-jdk vim-nox wget unzip
 
 cmdline_tool_file="commandlinetools-linux-6609375_latest.zip"
 export ANDROID_SDK_ROOT="$(pwd)/android"
