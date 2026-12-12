@@ -1,13 +1,14 @@
 package org.aprsdroid.app
 
 import _root_.android.content.{BroadcastReceiver, Context, Intent, IntentFilter}
-import _root_.android.media.{AudioManager, AudioTrack}
+import _root_.android.media.{AudioFormat, AudioManager, AudioTrack}
 import _root_.android.util.Log
-import _root_.java.net.{InetAddress, DatagramSocket, DatagramPacket}
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import _root_.net.ab0oo.aprs.parser.{APRSPacket, Digipeater, Parser}
-import com.nogy.afu.soundmodem.{Message, APRSFrame, Afsk}
+import com.nogy.afu.soundmodem.{Message, APRSFrame, AfskEncoder}
 
-import com.jazzido.PacketDroid.{AudioBufferProcessor, PacketCallback}
+import com.jazzido.PacketDroid.PacketCallback
 import sivantoledo.ax25.PacketHandler
 
 class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBackend(prefs)
@@ -20,22 +21,26 @@ class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBack
 	val use_bt = prefs.getAfskBluetooth()
 	val samplerate = if (use_bt) 16000 else 22050
 	val out_type = prefs.getAfskOutput()
-	val in_type = if (use_bt) /*VOICE_CALL*/1 else /*MIC*/1
-	val output = new Afsk(out_type, samplerate)
-	val aw = new AfskInWrapper(use_hq, this, in_type, samplerate/2) // 8000 / 11025
+	private[app] val audioManager = service.getSystemService(Context.AUDIO_SERVICE).asInstanceOf[AudioManager]
+	val aw = new AfskInWrapper(use_hq, this, AfskAudioRoutes.inputSource(use_bt), samplerate / 2)
+	private val transmitting = new AtomicBoolean(false)
+	@volatile protected var audioRunning = false
+	@volatile protected var bluetoothReady = false
 
-	output.setVolume(AudioTrack.getMaxVolume())
-	
+	protected def onBluetoothReady(): Unit = service.postPosterStarted()
+	protected def withPtt(play: => Unit): Unit = play
+
 	val btScoReceiver = new BroadcastReceiver() {
 		override def onReceive(ctx : Context, i : Intent) {
 			val state = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
 			Log.d(TAG, "AudioManager SCO event: " + state)
-			if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+			if (audioRunning && state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
 				// we are connected, perform actual start
 				log(service.getString(R.string.afsk_info_sco_est))
+				bluetoothReady = true
 				aw.start()
 				service.unregisterReceiver(this)
-				service.postPosterStarted()
+				onBluetoothReady()
 			}
 		}
 	}
@@ -51,11 +56,11 @@ class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBack
 	def start() : Boolean = {
 		if (!isCallsignAX25Valid())
 			return false
+		audioRunning = true
 		if (use_bt) {
 			log(service.getString(R.string.afsk_info_sco_req))
-			service.getSystemService(Context.AUDIO_SERVICE)
-				.asInstanceOf[AudioManager].startBluetoothSco()
 			service.registerReceiver(btScoReceiver, new IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_CHANGED))
+			audioManager.startBluetoothSco()
 			false
 		} else {
 			aw.start()
@@ -63,8 +68,46 @@ class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBack
 		}
 	}
 
-	def sendMessage(msg : Message) : Boolean = {
-		output.sendMessage(msg)
+	def sendMessage(msg: Message): Boolean = {
+		if (!audioRunning || (use_bt && !bluetoothReady))
+			throw new IOException("AFSK audio is stopped or waiting for Bluetooth")
+		if (!transmitting.compareAndSet(false, true)) return false
+		try {
+			val usb = !use_bt && AfskAudioRoutes.hasUsbOutput(audioManager)
+			// The legacy default uses a call stream, which can stay on the handset instead of USB.
+			val stream = if (usb && out_type == AudioManager.STREAM_VOICE_CALL)
+				AudioManager.STREAM_MUSIC else out_type
+			val nativeRate = AudioTrack.getNativeOutputSampleRate(stream)
+			val rate = if (use_bt) samplerate else if (nativeRate > 0) nativeRate else 48000
+			val pcm = AfskEncoder.encodeMessagePCM(msg, rate)
+			val track = new AudioTrack(stream, rate, AudioFormat.CHANNEL_OUT_MONO,
+				AudioFormat.ENCODING_PCM_16BIT, pcm.length * 2, AudioTrack.MODE_STATIC)
+			try {
+				if (track.getState == AudioTrack.STATE_UNINITIALIZED)
+					throw new IOException("Unable to initialize AFSK playback")
+				if (usb) AfskAudioRoutes.preferUsb(audioManager, track)
+				val written = track.write(pcm, 0, pcm.length)
+				if (written != pcm.length || track.getState != AudioTrack.STATE_INITIALIZED)
+					throw new IOException("AFSK playback buffered " + written + " of " + pcm.length + " samples")
+				withPtt {
+					if (!audioRunning) throw new IOException("AFSK playback stopped")
+					track.play()
+					try {
+						val timeout = System.nanoTime() + pcm.length.toLong * 1000000000L / rate + 2000000000L
+						var route = "unavailable"
+						while (audioRunning && track.getPlaybackHeadPosition < pcm.length && System.nanoTime() < timeout) {
+							if (route == "unavailable") route = AfskAudioRoutes.output(track)
+							Thread.sleep(10)
+						}
+						Log.i(TAG, "AFSK output at " + rate + " Hz via " + route)
+						if (!audioRunning) throw new IOException("AFSK playback stopped")
+						if (track.getPlaybackHeadPosition < pcm.length)
+							throw new IOException("AFSK playback timed out")
+					} finally track.stop()
+				}
+				true
+			} finally track.release()
+		} finally transmitting.set(false)
 	}
 
 	def update(packet : APRSPacket) : String = {
@@ -83,6 +126,7 @@ class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBack
 	}
 
 	def stop() {
+		audioRunning = false
 		aw.close()
 		if (use_bt) {
 			service.getSystemService(Context.AUDIO_SERVICE)
