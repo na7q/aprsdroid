@@ -3,6 +3,10 @@ package org.aprsdroid.app;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.util.Log;
 import org.mapsforge.v3.android.maps.DebugSettings;
 import org.mapsforge.v3.android.maps.mapgenerator.JobParameters;
@@ -138,7 +142,7 @@ final class OfflineRasterTiles implements Closeable {
 
     private static final class MbtilesSource implements Source {
         private final SQLiteDatabase database;
-        private final int maxZoom;
+        private final int storedMaxZoom;
         private final boolean xyz;
 
         MbtilesSource(File file) throws IOException {
@@ -150,7 +154,7 @@ final class OfflineRasterTiles implements Closeable {
                 xyz = "xyz".equalsIgnoreCase(metadata("scheme"));
                 try (Cursor rows = database.rawQuery("SELECT max(zoom_level) FROM tiles", null)) {
                     if (!rows.moveToFirst() || rows.isNull(0)) throw new IOException("MBTiles contains no tiles");
-                    maxZoom = Math.max(0, Math.min(30, rows.getInt(0)));
+                    storedMaxZoom = Math.max(0, Math.min(30, rows.getInt(0)));
                 }
             } catch (IOException | RuntimeException failure) {
                 database.close();
@@ -165,6 +169,37 @@ final class OfflineRasterTiles implements Closeable {
         }
 
         public byte[] tile(int zoom, long x, long y) {
+            if (zoom <= storedMaxZoom) return readTile(zoom, x, y);
+
+            // Serve real child tiles so MapLibre does not have to stretch a parent texture.
+            int shift = zoom - storedMaxZoom;
+            long scale = 1L << shift;
+            byte[] data = readTile(storedMaxZoom, x >> shift, y >> shift);
+            if (data == null) return null;
+            Bitmap parent = BitmapFactory.decodeByteArray(data, 0, data.length);
+            if (parent == null) return null;
+            Bitmap child = null;
+            try {
+                int width = parent.getWidth();
+                int height = parent.getHeight();
+                long childX = x & (scale - 1);
+                long childY = y & (scale - 1);
+                int left = (int) (childX * width / scale);
+                int top = (int) (childY * height / scale);
+                int right = Math.max(left + 1, (int) ((childX + 1) * width / scale));
+                int bottom = Math.max(top + 1, (int) ((childY + 1) * height / scale));
+                child = Bitmap.createBitmap(Tile.TILE_SIZE, Tile.TILE_SIZE, Bitmap.Config.ARGB_8888);
+                new Canvas(child).drawBitmap(parent, new Rect(left, top, right, bottom),
+                        new Rect(0, 0, child.getWidth(), child.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG));
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                return child.compress(Bitmap.CompressFormat.PNG, 100, png) ? png.toByteArray() : null;
+            } finally {
+                if (child != null) child.recycle();
+                parent.recycle();
+            }
+        }
+
+        private byte[] readTile(int zoom, long x, long y) {
             long row = xyz ? y : (1L << zoom) - 1 - y;
             try (Cursor rows = database.rawQuery(
                     "SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?",
@@ -177,7 +212,7 @@ final class OfflineRasterTiles implements Closeable {
             }
         }
 
-        public int maxZoom() { return maxZoom; }
+        public int maxZoom() { return Math.max(storedMaxZoom, 23); }
         public void close() { database.close(); }
     }
 

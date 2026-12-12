@@ -1,12 +1,13 @@
 // CustomLayerHost ABI from MapLibre Native android-v11.8.8 (BSD-2-Clause).
 #include <android/bitmap.h>
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
 #include <jni.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -56,6 +57,55 @@ GLuint compile(GLenum type, const char* source) {
     return shader;
 }
 
+// The custom layer shares MapLibre's graphics context. Restore the state that
+// the overlay changes so raster and trail draws can keep their cached bindings.
+struct ScopedOverlayState {
+    GLint program, arrayBuffer, vertexArray, textureUnit, texture, unpackAlignment;
+    GLint srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb, equationAlpha;
+    const GLboolean depth = glIsEnabled(GL_DEPTH_TEST);
+    const GLboolean stencil = glIsEnabled(GL_STENCIL_TEST);
+    const GLboolean cull = glIsEnabled(GL_CULL_FACE);
+    const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    const GLboolean blend = glIsEnabled(GL_BLEND);
+
+    ScopedOverlayState() {
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &arrayBuffer);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vertexArray);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &textureUnit);
+        glActiveTexture(GL_TEXTURE0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpackAlignment);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &equationRgb);
+        glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &equationAlpha);
+    }
+
+    ~ScopedOverlayState() {
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glActiveTexture(textureUnit);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, unpackAlignment);
+        glBlendEquationSeparate(equationRgb, equationAlpha);
+        glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+        restore(GL_BLEND, blend);
+        restore(GL_SCISSOR_TEST, scissor);
+        restore(GL_CULL_FACE, cull);
+        restore(GL_STENCIL_TEST, stencil);
+        restore(GL_DEPTH_TEST, depth);
+        glBindVertexArray(vertexArray);
+        glBindBuffer(GL_ARRAY_BUFFER, arrayBuffer);
+        glUseProgram(program);
+    }
+
+    static void restore(GLenum capability, GLboolean enabled) {
+        if (enabled) glEnable(capability);
+        else glDisable(capability);
+    }
+};
+
 class Overlay final : public mbgl::style::CustomLayerHost {
 public:
     explicit Overlay(Handle data) : data(std::move(data)) {}
@@ -92,9 +142,14 @@ public:
                 bounds = glGetUniformLocation(program, "bounds");
                 bottom = glGetUniformLocation(program, "bottom");
                 constexpr GLfloat corners[] = {0, 0, 1, 0, 0, 1, 1, 1};
+                const ScopedOverlayState saved;
+                glGenVertexArrays(1, &vertexArray);
+                glBindVertexArray(vertexArray);
                 glGenBuffers(1, &vertexBuffer);
                 glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
                 glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
+                glEnableVertexAttribArray(0);
+                glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
             } else {
                 glDeleteProgram(program);
                 program = 0;
@@ -111,17 +166,7 @@ public:
             const std::lock_guard lock(data->mutex);
             stations = data->stations;
         }
-        glUseProgram(program);
-        glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_STENCIL_TEST);
-        glDisable(GL_CULL_FACE);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        glActiveTexture(GL_TEXTURE0);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        std::optional<ScopedOverlayState> saved;
         const double world = 512 * std::exp2(frame.zoom);
         const double center = (frame.longitude + 180) / 360;
         const auto& m = frame.projectionMatrix;
@@ -136,6 +181,19 @@ public:
             const double dx = sprite.width / (frame.width * density);
             const double dy = sprite.height / (frame.height * density);
             if (std::abs(screenX) > 1 + dx || std::abs(screenY) > 1 + dy) continue;
+            if (!saved) {
+                saved.emplace();
+                glUseProgram(program);
+                glBindVertexArray(vertexArray);
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_STENCIL_TEST);
+                glDisable(GL_CULL_FACE);
+                glDisable(GL_SCISSOR_TEST);
+                glEnable(GL_BLEND);
+                glBlendEquation(GL_FUNC_ADD);
+                glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            }
             auto [it, inserted] = textures.try_emplace(station.sprite, 0);
             if (inserted) {
                 glGenTextures(1, &it->second);
@@ -153,7 +211,7 @@ public:
             glUniform1f(bottom, frame.zoom >= 8 ? 1.f : .5f + 12.f * density / sprite.height);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         }
-        glDisableVertexAttribArray(0);
+        saved.reset();
         for (auto it = textures.begin(); it != textures.end();) {
             if (it->first.use_count() == 1) {
                 glDeleteTextures(1, &it->second);
@@ -166,11 +224,12 @@ public:
 
     void contextLost() override {
         textures.clear();
-        program = vertexBuffer = 0;
+        program = vertexBuffer = vertexArray = 0;
     }
 
     void deinitialize() override {
         for (const auto& entry : textures) glDeleteTextures(1, &entry.second);
+        glDeleteVertexArrays(1, &vertexArray);
         glDeleteBuffers(1, &vertexBuffer);
         glDeleteProgram(program);
         contextLost();
@@ -180,7 +239,7 @@ public:
 
 private:
     Handle data;
-    GLuint program = 0, vertexBuffer = 0;
+    GLuint program = 0, vertexBuffer = 0, vertexArray = 0;
     GLint bounds = -1, bottom = -1;
     std::unordered_map<std::shared_ptr<Sprite>, GLuint> textures;
 };
