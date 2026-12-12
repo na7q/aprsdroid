@@ -15,9 +15,9 @@ object AprsBackend {
         *   - *link* type ("bluetooth", "usb", "tcpip"; only for "kiss", "tnc2", "kenwood") - BackendInfo class
         *   - *aprsis* mode ("tcp", "http", "udp"; only for proto=aprsis) - BackendInfo class
         */
-	val DEFAULT_CONNTYPE = "tcp"
-	val DEFAULT_LINK = "tcpip"
-	val DEFAULT_PROTO = "aprsis"
+	val DEFAULT_CONNTYPE = ConnectionTypes.DEFAULT_CONNECTION
+	val DEFAULT_LINK = ConnectionTypes.DEFAULT_LINK
+	val DEFAULT_PROTO = ConnectionTypes.DEFAULT_PROTOCOL
 
 	val PASSCODE_NONE	= 0
 	val PASSCODE_OPTIONAL	= 1
@@ -139,8 +139,7 @@ object AprsBackend {
 
 	class ProtoInfo(
 		val create : (AprsService, InputStream, OutputStream) => TncProto,
-		val prefxml : Int,
-		val link : String
+		val prefxml : Int
 	) {}
 
 	private def aprsIsProtocol(service: AprsService, input: InputStream, output: OutputStream): TncProto = {
@@ -176,25 +175,25 @@ object AprsBackend {
 	val proto_collection = Map(
 		"aprsis" -> new ProtoInfo(
 			aprsIsProtocol,
-			R.xml.proto_aprsis, "aprsis"),
+			R.xml.proto_aprsis),
 		"afsk" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(os),
-			R.xml.proto_afsk, "afsk"),
+			R.xml.proto_afsk),
 		"afsk300" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(os),
-			R.xml.proto_afsk300, "afsk300.ptt"),
+			R.xml.proto_afsk300),
 		"varahf" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(os),
-			R.xml.proto_varahf, "varahf.ptt"),
+			R.xml.proto_varahf),
 		"kiss" -> new ProtoInfo(
 			kissProtocol,
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.xml.proto_kiss_ble else R.xml.proto_kiss, "link"),
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.xml.proto_kiss_ble else R.xml.proto_kiss),
 		"tnc2" -> new ProtoInfo(
 			(s, is, os) => new Tnc2Proto(is, os),
-			R.xml.proto_tnc2, "link"),
+			R.xml.proto_tnc2),
 		"kenwood" -> new ProtoInfo(
 			(s, is, os) => new KenwoodProto(s, is, os),
-			R.xml.proto_kenwood, "link")
+			R.xml.proto_kenwood)
 	);
 	def defaultProtoInfo(p : String) : ProtoInfo = {
 		proto_collection.get(p) match {
@@ -205,17 +204,12 @@ object AprsBackend {
 	def defaultProtoInfo(prefs : PrefsWrapper) : ProtoInfo = defaultProtoInfo(prefs.getProto())
 
 	def defaultBackendInfo(prefs : PrefsWrapper) : BackendInfo = {
-		val pi = defaultProtoInfo(prefs)
-		var link = ""
-		if (pi.link == "afsk300.ptt" || pi.link == "varahf.ptt") {
-			link = prefs.getProto()
-			if (prefs.getString(pi.link, "vox") == "digirig") link += ".digirig"
-		} else if (pi.link != null) {
-			link = prefs.getString(pi.link, DEFAULT_LINK)
-			Log.d(TAG, "DEBUG: pi.link (" + pi.link + ") != null : " + link)
-		} else {
-			link = prefs.getProto()
-			Log.d(TAG, "DEBUG: pi.link == null : " + link)
+		val key = ConnectionTypes.linkPreference(prefs.getProto())
+		val link = key match {
+			case "afsk300.ptt" | "varahf.ptt" =>
+				val protocol = prefs.getProto()
+				if (prefs.getString(key, "vox") == "digirig") protocol + ".digirig" else protocol
+			case _ => prefs.getString(key, DEFAULT_LINK)
 		}
 
 		backend_collection.get(link) match {
