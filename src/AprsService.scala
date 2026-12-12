@@ -88,7 +88,13 @@ class AprsService extends Service with PacketServiceHost {
 
 	lazy val db = StorageDatabase.open(this)
 
-	lazy val msgService = new MessageService(this)
+	lazy val msgService = new MessageService(this, new MessageService.Sender {
+		override def send(message: MessagePacket): Unit = {
+			val packet = newPacket(message)
+			sendPacket(packet)
+			sendIsPacket(packet.toString)
+		}
+	})
 	lazy val locSource = LocationSource.create(new LocationTrackingHost {
 			override def getContext(): android.content.Context = AprsService.this
 			override def getHandler(): android.os.Handler = AprsService.this.handler
@@ -105,7 +111,9 @@ class AprsService extends Service with PacketServiceHost {
 			override def postAbort(message: String): Unit = AprsService.this.postAbort(message)
 		}, prefs)
 	lazy val msgNotifier = msgService.createMessageNotifier()
-	lazy val digipeaterService = new DigipeaterService(prefs, TAG, sendDigipeatedPacket)
+	lazy val digipeaterService = new DigipeaterService(prefs, TAG, new DigipeaterService.Sender {
+		override def send(packet: String): Unit = sendDigipeatedPacket(packet)
+	})
 	lazy val igateService = new IgateService(this, prefs)
 
 	var poster : PacketBackend = null
