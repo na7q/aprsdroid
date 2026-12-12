@@ -157,6 +157,7 @@
 <string name="map_overlays">Overlays</string>
 <string name="map_google">Google: Map</string>
 <string name="map_satellite">Google: Satellite</string>
+<string name="map_zoom_level">Zoom: %1$d</string>
 <string name="map_maplibre">MapLibre</string>
 <string name="map_maplibre_unavailable">MapLibre requires Android 5.0 or later and OpenGL ES 3.0.</string>
 <string name="map_maplibre_offline_failed">Unable to open the offline map. Select a readable Mapsforge .map or raster PNG/JPG .mbtiles file.</string>

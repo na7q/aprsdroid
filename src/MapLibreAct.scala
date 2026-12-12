@@ -8,7 +8,7 @@ import android.net.ConnectivityManager
 import android.graphics.{Bitmap, Canvas, Color, Paint, Typeface}
 import android.os.Bundle
 import android.view.{KeyEvent, View}
-import android.widget.{FrameLayout, Toast}
+import android.widget.{FrameLayout, TextView, Toast}
 import org.json.{JSONArray, JSONObject}
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -37,6 +37,8 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	private var usingEmptyStyle = false
 	private var offlineTiles: OfflineRasterTiles = _
 	private var mapPreferences: Option[String] = None
+	private lazy val zoomLevel = findViewById[TextView](R.id.maplibre_zoom_level)
+	private var displayedZoom = -1
 	private lazy val loading = findViewById[View](R.id.loading)
 	private val styleTimeout = new Runnable {
 		override def run(): Unit = loadFallback(showMessage = true)
@@ -66,10 +68,10 @@ class MapLibreAct extends Activity with MapLoaderBase {
 				if (isFinishing) return
 				map = ready
 				loadMapViewPosition()
-				showCoordinates()
+				updateCameraReadouts()
 				if (targetcall.nonEmpty) startFollowStation(targetcall)
 				map.addOnCameraMoveListener(new MapLibreMap.OnCameraMoveListener {
-					override def onCameraMove(): Unit = showCoordinates()
+					override def onCameraMove(): Unit = updateCameraReadouts()
 				})
 				map.addOnCameraMoveStartedListener(new MapLibreMap.OnCameraMoveStartedListener {
 					override def onCameraMoveStarted(reason: Int): Unit = {
@@ -304,10 +306,19 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	override def loadMapViewPosition(lat: Float, lon: Float, zoom: Float): Unit =
 		map.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), zoom))
 
-	private def showCoordinates(): Unit = {
-		if (map != null && isCoordinateChooser) {
+	private def updateCameraReadouts(): Unit = {
+		if (map == null) return
+		if (isCoordinateChooser) {
+			zoomLevel.setVisibility(View.GONE)
 			val center = map.getCameraPosition.target
 			updateCoordinateInfo(center.getLatitude.toFloat, center.getLongitude.toFloat)
+		} else {
+			val zoom = math.floor(map.getCameraPosition.zoom).toInt
+			if (zoom != displayedZoom) {
+				displayedZoom = zoom
+				zoomLevel.setText(getString(R.string.map_zoom_level, Int.box(zoom)))
+				zoomLevel.setVisibility(View.VISIBLE)
+			}
 		}
 	}
 
@@ -331,7 +342,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 			setKeepScreenOn()
 			setVolumeControls()
 			mapView.onResume()
-			showCoordinates()
+			updateCameraReadouts()
 			if (map != null) {
 				reloadBasemap()
 				reloadMap()
