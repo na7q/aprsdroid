@@ -1,0 +1,232 @@
+package org.aprsdroid.app
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.os.Build
+import android.util.Log
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import net.ab0oo.aprs.parser.APRSPacket
+import net.ab0oo.aprs.parser.Parser
+
+interface VoxPacketModem {
+    fun encode(frame: ByteArray): ShortArray
+    fun receive(pcm: ShortArray)
+    fun nextPacket(): ByteArray?
+    fun reset()
+    fun close()
+}
+
+class VaraHfUploader(host: PacketServiceHost, prefs: PrefsWrapper, digiRig: Boolean) :
+    VoxAudioUploader(host, prefs, "VARA HF", digiRig) {
+    override fun openModem(): VoxPacketModem {
+        val receiver = VaraHfModem.create()
+        return object : VoxPacketModem {
+            override fun encode(frame: ByteArray): ShortArray = VaraHfModem.encode(frame)
+            override fun receive(pcm: ShortArray) = VaraHfModem.receive(receiver, pcm)
+            override fun nextPacket(): ByteArray? = VaraHfModem.nextPacket(receiver)
+            override fun reset() = VaraHfModem.reset(receiver)
+            override fun close() = VaraHfModem.destroy(receiver)
+        }
+    }
+}
+
+class Afsk300Uploader(host: PacketServiceHost, private val prefs: PrefsWrapper, digiRig: Boolean) :
+    VoxAudioUploader(host, prefs, "AFSK 300", digiRig) {
+    override fun openModem(): VoxPacketModem = object : VoxPacketModem {
+        private val modem = Afsk300Modem()
+
+        override fun encode(frame: ByteArray): ShortArray =
+            Afsk300Modem.encode(frame, prefs.getStringInt("afsk300.prefix", 500))
+
+        override fun receive(pcm: ShortArray) = modem.receive(pcm)
+        override fun nextPacket(): ByteArray? = modem.nextPacket()
+        override fun reset() = modem.reset()
+        override fun close() {}
+    }
+}
+
+@Suppress("DEPRECATION")
+abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: PrefsWrapper,
+                                private val name: String, private val digiRig: Boolean) : PacketBackend {
+    protected abstract fun openModem(): VoxPacketModem
+
+    private val pending = AtomicReference<ByteArray?>()
+    @Volatile private var running = false
+    @Volatile private var captureReady = false
+    private var worker: Thread? = null
+    private val audio by lazy { host.service.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private val ptt = if (digiRig) DigiRigPtt(host, prefs) { signalReady() } else null
+    private val started = AtomicBoolean()
+
+    private fun signalReady() {
+        if (running && captureReady && ptt?.isReady != false && started.compareAndSet(false, true)) {
+            host.postPosterStarted()
+        }
+    }
+
+    @Synchronized
+    override fun start(): Boolean {
+        if (worker != null) return false
+        running = true
+        ptt?.start()
+        val thread = Thread({ runAudio() }, "$name audio")
+        worker = thread
+        thread.start()
+        return false
+    }
+
+    override fun stop() {
+        synchronized(this) {
+            running = false
+            pending.set(null)
+            worker?.interrupt()
+        }
+        ptt?.stop()
+    }
+
+    @Synchronized
+    override fun update(packet: APRSPacket): String = when {
+        !running -> "$name stopped"
+        ptt?.isReady == false -> "$name waiting for DigiRig"
+        pending.compareAndSet(null, packet.toAX25Frame()) -> "$name queued"
+        else -> "$name busy"
+    }
+
+    private fun runAudio() {
+        try {
+            if (Build.VERSION.SDK_INT < 21) throw IOException("$name requires Android 5.0 or later")
+            val modem = openModem()
+            try {
+                val minBuffer = AudioRecord.getMinBufferSize(RATE, INPUT, ENCODING)
+                if (minBuffer <= 0) throw IOException("48 kHz audio input is unavailable")
+                val mic = AudioRecord(VaraHfModem.AUDIO_SOURCE, RATE, INPUT, ENCODING,
+                    maxOf(minBuffer, BLOCK * 2 * 8))
+                try {
+                    if (mic.state != AudioRecord.STATE_INITIALIZED)
+                        throw IOException("Unable to initialize radio audio input")
+                    if (!running) return
+                    if (digiRig) AfskAudioRoutes.preferUsb(audio, mic)
+                    mic.startRecording()
+                    if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING)
+                        throw IOException("Unable to start radio audio input")
+                    captureReady = true
+                    signalReady()
+                    runDuplex(mic, modem)
+                } finally {
+                    mic.release()
+                }
+            } finally {
+                modem.close()
+            }
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (error: LinkageError) {
+            if (running) report(error)
+        } catch (error: Exception) {
+            if (running) report(error)
+        } finally {
+            try {
+                ptt?.stop()
+            } finally {
+                synchronized(this) {
+                    running = false
+                    captureReady = false
+                    started.set(false)
+                    pending.set(null)
+                    worker = null
+                }
+            }
+        }
+    }
+
+    private fun runDuplex(mic: AudioRecord, modem: VoxPacketModem) {
+        val pcm = ShortArray(BLOCK)
+        var filled = 0
+        while (running) {
+            val frame = pending.getAndSet(null)
+            if (frame != null) {
+                try {
+                    val transmission = modem.encode(frame)
+                    if (running) {
+                        mic.stop()
+                        try {
+                            play(transmission)
+                        } finally {
+                            if (running) mic.startRecording()
+                        }
+                        modem.reset()
+                        filled = 0
+                    }
+                } catch (error: Exception) {
+                    if (running) report(error)
+                }
+            } else {
+                val count = mic.read(pcm, filled, BLOCK - filled)
+                if (count < 0) throw IOException("Radio audio read failed ($count)")
+                filled += count
+                if (filled == BLOCK && running) {
+                    modem.receive(pcm)
+                    deliver(modem)
+                    filled = 0
+                }
+            }
+        }
+    }
+
+    private fun deliver(modem: VoxPacketModem) {
+        var frame = modem.nextPacket()
+        while (running && frame != null) {
+            try {
+                host.postSubmit(Parser.parseAX25(frame).toString().trim { it <= ' ' })
+            } catch (error: Exception) {
+                Log.w(TAG, "Invalid AX.25 frame", error)
+            }
+            frame = modem.nextPacket()
+        }
+    }
+
+    private fun play(pcm: ShortArray) {
+        val track = AudioTrack(AudioManager.STREAM_MUSIC, RATE, OUTPUT, ENCODING,
+            pcm.size * 2, AudioTrack.MODE_STATIC)
+        try {
+            if (digiRig) AfskAudioRoutes.preferUsb(audio, track)
+            if (track.write(pcm, 0, pcm.size) != pcm.size) throw IOException("Unable to buffer $name transmission")
+            if (ptt != null) ptt.transmit({ running }, leadMillis = 100) { playBuffered(track, pcm.size) }
+            else if (running) playBuffered(track, pcm.size)
+        } finally {
+            track.release()
+        }
+    }
+
+    private fun playBuffered(track: AudioTrack, size: Int) {
+        track.play()
+        try {
+            val timeout = System.nanoTime() + size.toLong() * 1_000_000_000L / RATE + 2_000_000_000L
+            while (running && track.playbackHeadPosition < size && System.nanoTime() < timeout) {
+                Thread.sleep(10)
+            }
+            if (running && track.playbackHeadPosition < size) throw IOException("$name audio playback timed out")
+        } finally {
+            track.stop()
+        }
+    }
+
+    private fun report(error: Throwable) {
+        Log.e(TAG, "$name audio error", error)
+        host.postAbort("$name: ${error.message}")
+    }
+
+    private companion object {
+        const val TAG = "APRSdroid.VoxAudio"
+        const val RATE = 48000
+        const val BLOCK = 480
+        const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
+        const val INPUT = AudioFormat.CHANNEL_IN_MONO
+        const val OUTPUT = AudioFormat.CHANNEL_OUT_MONO
+    }
+}

@@ -86,10 +86,10 @@ class AprsService extends Service with PacketServiceHost {
 	override def createProtocol(input: java.io.InputStream, output: java.io.OutputStream): TncProto =
 		AprsBackend.createProtocol(this, input, output)
 	override def createRadioBackend(name: String, settings: PrefsWrapper): PacketBackend = name match {
-		case "afsk300" => new Afsk300Uploader(this, settings)
-		case "varahf" => new VaraHfUploader(this, settings)
-		case "afsk300.digirig" => new Afsk300Uploader(this, settings, digiRig = true)
-		case "varahf.digirig" => new VaraHfUploader(this, settings, digiRig = true)
+		case "afsk300" => new Afsk300Uploader(this, settings, false)
+		case "varahf" => new VaraHfUploader(this, settings, false)
+		case "afsk300.digirig" => new Afsk300Uploader(this, settings, true)
+		case "varahf.digirig" => new VaraHfUploader(this, settings, true)
 		case "vox" => new AfskUploader(this, settings)
 		case "bluetooth" => new BluetoothTnc(this, settings)
 		case "ble" => new BluetoothLETnc(this, settings)

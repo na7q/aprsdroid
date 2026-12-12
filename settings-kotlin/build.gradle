@@ -19,4 +19,5 @@ dependencies {
     implementation 'androidx.core:core:1.6.0'
     compileOnly files(rootProject.file("libs/javAPRSlib.jar"))
     compileOnly files(rootProject.file("libs/javAX25lib.jar"), rootProject.file("libs/jsoundmodem.jar"))
+    compileOnly files(rootProject.file("libs/usbserial-6.1.0-cdc.jar"))
 }
