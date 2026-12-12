@@ -120,7 +120,11 @@
 		android:label="@string/p__notification"
 		android:parentActivityName=".NotificationPrefs"
 		android:launchMode="singleTop"
-		android:configChanges="orientation|keyboardHidden|screenSize" />		
+		android:configChanges="orientation|keyboardHidden|screenSize" >
+		<meta-data
+			android:name="org.aprsdroid.app.NOTIFICATION_PREFERENCES_XML"
+			android:resource="@xml/notifications" />
+	</activity>
 		
 	<activity android:name=".PrivacyPrefs"
 		android:label="@string/p__location"

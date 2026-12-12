@@ -1,0 +1,2 @@
+rootProject.name = 'aprsdroid'
+include ':settings-kotlin'
