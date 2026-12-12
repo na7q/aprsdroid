@@ -8,4 +8,11 @@
         android:dialogTitle="@string/p_afsk_prefix_entry"
         android:inputType="number"
         android:defaultValue="500" />
+    <de.duenndns.ListPreferenceWithValue
+        android:key="afsk300.ptt"
+        android:title="@string/p_link"
+        android:dialogTitle="@string/p_link_entry"
+        android:entries="@array/p_afsk_e"
+        android:entryValues="@array/p_afsk_ev"
+        android:defaultValue="vox" />
 </PreferenceScreen>

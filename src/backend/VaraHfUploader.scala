@@ -1,10 +1,11 @@
 package org.aprsdroid.app
 
+import android.content.Context
 import android.media.{AudioFormat, AudioManager, AudioRecord, AudioTrack}
 import android.os.Build
 import android.util.Log
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
 import net.ab0oo.aprs.parser.{APRSPacket, Parser}
 import scala.util.control.NonFatal
 
@@ -16,8 +17,8 @@ private[app] trait VoxPacketModem {
 	def close(): Unit
 }
 
-class VaraHfUploader(service: AprsService, prefs: PrefsWrapper)
-		extends VoxAudioUploader(service, prefs, "VARA HF") {
+class VaraHfUploader(service: AprsService, prefs: PrefsWrapper, digiRig: Boolean = false)
+		extends VoxAudioUploader(service, prefs, "VARA HF", digiRig) {
 	override protected def openModem(): VoxPacketModem = {
 		val receiver = VaraHfModem.create()
 		new VoxPacketModem {
@@ -30,8 +31,8 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper)
 	}
 }
 
-class Afsk300Uploader(service: AprsService, prefs: PrefsWrapper)
-		extends VoxAudioUploader(service, prefs, "AFSK 300") {
+class Afsk300Uploader(service: AprsService, prefs: PrefsWrapper, digiRig: Boolean = false)
+		extends VoxAudioUploader(service, prefs, "AFSK 300", digiRig) {
 	override protected def openModem(): VoxPacketModem = new VoxPacketModem {
 		private val modem = new Afsk300Modem()
 		def encode(frame: Array[Byte]): Array[Short] =
@@ -43,7 +44,7 @@ class Afsk300Uploader(service: AprsService, prefs: PrefsWrapper)
 	}
 }
 
-abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name: String)
+abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name: String, digiRig: Boolean)
 		extends AprsBackend(prefs) {
 	protected def openModem(): VoxPacketModem
 	private val tag = "APRSdroid.VoxAudio"
@@ -55,10 +56,20 @@ abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name:
 	private val pending = new AtomicReference[Array[Byte]]()
 	@volatile private var running = false
 	private var worker: Thread = null
+	private lazy val audioManager = service.getSystemService(Context.AUDIO_SERVICE).asInstanceOf[AudioManager]
+	private val ptt = if (digiRig) Some(new DigiRigPtt(service, prefs, () => signalReady())) else None
+	private val started = new AtomicBoolean(false)
+	@volatile private var captureReady = false
+
+	private def signalReady(): Unit = {
+		if (running && captureReady && ptt.forall(_.isReady) && started.compareAndSet(false, true))
+			service.postPosterStarted()
+	}
 
 	def start(): Boolean = synchronized {
 		if (worker != null) return false
 		running = true
+		ptt.foreach(_.start())
 		worker = new Thread(new Runnable {
 			override def run(): Unit = runAudio()
 		}, name + " audio")
@@ -66,14 +77,18 @@ abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name:
 		false // Audio initialization completes on the worker.
 	}
 
-	def stop(): Unit = synchronized {
-		running = false
-		pending.set(null)
-		if (worker != null) worker.interrupt()
+	def stop(): Unit = {
+		synchronized {
+			running = false
+			pending.set(null)
+			if (worker != null) worker.interrupt()
+		}
+		ptt.foreach(_.stop())
 	}
 
 	def update(packet: APRSPacket): String = synchronized {
 		if (!running) name + " stopped"
+		else if (ptt.exists(!_.isReady)) name + " waiting for DigiRig"
 		else if (pending.compareAndSet(null, packet.toAX25Frame())) name + " queued"
 		else name + " busy"
 	}
@@ -92,10 +107,12 @@ abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name:
 			if (mic.getState != AudioRecord.STATE_INITIALIZED)
 				throw new IOException("Unable to initialize radio audio input")
 			if (!running) return
+			if (digiRig) AfskAudioRoutes.preferUsb(audioManager, mic)
 			mic.startRecording()
 			if (mic.getRecordingState != AudioRecord.RECORDSTATE_RECORDING)
 				throw new IOException("Unable to start radio audio input")
-			if (running) service.postPosterStarted()
+			captureReady = true
+			signalReady()
 
 			val pcm = new Array[Short](block)
 			var filled = 0
@@ -139,10 +156,15 @@ abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name:
 				} finally {
 					if (modem != null) modem.close()
 				}
-			} finally synchronized {
-				running = false
-				pending.set(null)
-				worker = null
+			} finally {
+				try ptt.foreach(_.stop())
+				finally synchronized {
+					running = false
+					captureReady = false
+					started.set(false)
+					pending.set(null)
+					worker = null
+				}
 			}
 		}
 	}
@@ -162,14 +184,23 @@ abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name:
 		val track = new AudioTrack(AudioManager.STREAM_MUSIC, rate, output, encoding,
 			pcm.length * 2, AudioTrack.MODE_STATIC)
 		try {
+			if (digiRig) AfskAudioRoutes.preferUsb(audioManager, track)
 			if (track.write(pcm, 0, pcm.length) != pcm.length)
 				throw new IOException("Unable to buffer " + name + " transmission")
-			track.play()
-			val timeout = System.nanoTime() + pcm.length.toLong * 1000000000L / rate + 2000000000L
-			while (running && track.getPlaybackHeadPosition < pcm.length && System.nanoTime() < timeout)
-				Thread.sleep(10)
-			if (running && track.getPlaybackHeadPosition < pcm.length)
-				throw new IOException(name + " audio playback timed out")
+			def playBuffered(): Unit = {
+				track.play()
+				try {
+					val timeout = System.nanoTime() + pcm.length.toLong * 1000000000L / rate + 2000000000L
+					while (running && track.getPlaybackHeadPosition < pcm.length && System.nanoTime() < timeout)
+						Thread.sleep(10)
+					if (running && track.getPlaybackHeadPosition < pcm.length)
+						throw new IOException(name + " audio playback timed out")
+				} finally track.stop()
+			}
+			ptt match {
+				case Some(controller) => controller.transmit(running, leadMillis = 100)(playBuffered())
+				case None => if (running) playBuffered()
+			}
 		} finally {
 			track.release()
 		}

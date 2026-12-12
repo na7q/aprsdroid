@@ -110,6 +110,7 @@ class PrefsWrapper(val context : Context) {
 		val link = AprsBackend.defaultProtoInfo(this).link
 		link match {
 		case "afsk" => "%s, %s".format(proto, getListItemName(link, AprsBackend.DEFAULT_CONNTYPE, R.array.p_afsk_ev, R.array.p_afsk_e))
+		case "afsk300.ptt" | "varahf.ptt" => "%s, %s".format(proto, getListItemName(link, "vox", R.array.p_afsk_ev, R.array.p_afsk_e))
 		case "aprsis" => "%s, %s".format(proto, getListItemName(link, AprsBackend.DEFAULT_CONNTYPE, R.array.p_aprsis_ev, R.array.p_aprsis_e))
 		case "link" => {
 			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

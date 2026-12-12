@@ -80,6 +80,18 @@ object AprsBackend {
 			Set(Manifest.permission.RECORD_AUDIO),
 			CAN_DUPLEX,
 			PASSCODE_NONE),
+		"afsk300.digirig" -> new BackendInfo(
+			(s, p) => new Afsk300Uploader(s, p, digiRig = true),
+			R.xml.backend_digirig,
+			Set(Manifest.permission.RECORD_AUDIO),
+			CAN_DUPLEX,
+			PASSCODE_NONE),
+		"varahf.digirig" -> new BackendInfo(
+			(s, p) => new VaraHfUploader(s, p, digiRig = true),
+			R.xml.backend_digirig,
+			Set(Manifest.permission.RECORD_AUDIO),
+			CAN_DUPLEX,
+			PASSCODE_NONE),
 		"vox" -> new BackendInfo(
 			(s, p) => new AfskUploader(s, p),
 			0,
@@ -140,10 +152,10 @@ object AprsBackend {
 			R.xml.proto_afsk, "afsk"),
 		"afsk300" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(s, is, os),
-			R.xml.proto_afsk300, null),
+			R.xml.proto_afsk300, "afsk300.ptt"),
 		"varahf" -> new ProtoInfo(
 			(s, is, os) => new AfskProto(s, is, os),
-			R.xml.proto_varahf, null),
+			R.xml.proto_varahf, "varahf.ptt"),
 		"kiss" -> new ProtoInfo(
 			(s, is, os) => new KissProto(s, is, os),
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.xml.proto_kiss_ble else R.xml.proto_kiss, "link"),
@@ -165,7 +177,10 @@ object AprsBackend {
 	def defaultBackendInfo(prefs : PrefsWrapper) : BackendInfo = {
 		val pi = defaultProtoInfo(prefs)
 		var link = ""
-		if (pi.link != null) {
+		if (pi.link == "afsk300.ptt" || pi.link == "varahf.ptt") {
+			link = prefs.getProto()
+			if (prefs.getString(pi.link, "vox") == "digirig") link += ".digirig"
+		} else if (pi.link != null) {
 			link = prefs.getString(pi.link, DEFAULT_LINK)
 			Log.d(TAG, "DEBUG: pi.link (" + pi.link + ") != null : " + link)
 		} else {

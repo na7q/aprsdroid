@@ -13,6 +13,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.util.Log
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import scala.util.control.NonFatal
 
 import com.felhr.usbserial._
 
@@ -34,11 +35,42 @@ object DigiRig {
 	}
 }
 
-class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(service, prefs) {
+class DigiRig(service: AprsService, prefs: PrefsWrapper) extends AfskUploader(service, prefs) {
 	override val TAG = "APRSdroid.Digirig"
+	private val ptt = new DigiRigPtt(service, prefs, () => signalReady())
+	private val started = new AtomicBoolean(false)
+
+	private def signalReady(): Unit = {
+		if (audioRunning && ptt.isReady && (!use_bt || bluetoothReady)
+			&& started.compareAndSet(false, true)) service.postPosterStarted()
+	}
+
+	override protected def onBluetoothReady(): Unit = signalReady()
+
+	override def start(): Boolean = {
+		if (!isCallsignAX25Valid()) return false
+		super.start()
+		ptt.start()
+		false
+	}
+
+	override protected def withPtt(play: => Unit): Unit = ptt.transmit(audioRunning)(play)
+
+	override def stop(): Unit = {
+		try super.stop()
+		finally ptt.stop()
+	}
+}
+
+private[app] final class DigiRigPtt(service: AprsService, prefs: PrefsWrapper, onReady: () => Unit) {
+	private val TAG = "APRSdroid.Digirig"
+	private def log(message: String): Unit = {
+		Log.i(TAG, message)
+		service.postAddPost(StorageDatabase.Post.TYPE_INFO, R.string.post_info, message)
+	}
 
 	// USB stuff
-	val USB_PERM_ACTION = "org.aprsdroid.app.DigiRig.PERM"
+	val USB_PERM_ACTION = service.getPackageName + ".DigiRig.PERM." + java.util.UUID.randomUUID()
 	val ACTION_USB_DETACHED = "android.hardware.usb.action.USB_DEVICE_DETACHED"
 	val pttTailTimeMS = prefs.getStringInt("ptt.tail", 200);
 
@@ -48,7 +80,6 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 	var con : UsbDeviceConnection = null
 	@volatile var ser : UsbSerialInterface = null
 	@volatile var alreadyRunning = false
-	private val started = new AtomicBoolean(false)
 	private val serialLock = new Object
 
 	val intent = new Intent(USB_PERM_ACTION).setPackage(service.getPackageName)
@@ -63,7 +94,7 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 				ctx.stopService(AprsService.intent(ctx, AprsService.SERVICE))
 				return
 			}
-			if (!alreadyRunning || thread != null) return
+			if (!alreadyRunning || thread != null || dev != i.getParcelableExtra[UsbDevice](UsbManager.EXTRA_DEVICE)) return
 			val granted = i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
 			if (!granted) {
 				service.postAbort(service.getString(R.string.p_serial_noperm))
@@ -75,22 +106,14 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 		}
 	}
 
-	private def signalReady(): Unit = {
-		if (alreadyRunning && ser != null && (!use_bt || bluetoothReady)
-			&& started.compareAndSet(false, true)) service.postPosterStarted()
-	}
+	def isReady: Boolean = ser != null
 
-	override protected def onBluetoothReady(): Unit = signalReady()
-
-	override def start(): Boolean = {
-		if (!isCallsignAX25Valid()) return false
+	def start(): Unit = {
 		val filter = new IntentFilter(USB_PERM_ACTION)
 		filter.addAction(ACTION_USB_DETACHED)
 		service.registerReceiver(receiver, filter)
 		alreadyRunning = true
-		super.start()
 		requestPermissions()
-		false
 	}
 
 	def requestPermissions() {
@@ -112,32 +135,35 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 		service.postAbort(service.getString(R.string.p_serial_notfound))
 	}
 
-	override protected def withPtt(play: => Unit): Unit = {
+	def transmit(running: => Boolean, leadMillis: Int = 0)(play: => Unit): Unit = {
 		val port = serialLock.synchronized {
 			val current = ser
-			if (!audioRunning || current == null) throw new IOException("DigiRig is not ready")
+			if (!running || current == null) throw new IOException("DigiRig is not ready")
 			try current.setRTS(true)
 			catch {
-				case scala.util.control.NonFatal(e) =>
+				case NonFatal(e) =>
 					current.setRTS(false)
 					throw e
 			}
 			current
 		}
 		try {
+			if (leadMillis > 0) Thread.sleep(leadMillis)
+			if (!running) throw new IOException("DigiRig transmission stopped")
 			play
-			if (audioRunning) Thread.sleep(math.max(0, pttTailTimeMS))
+			if (running) Thread.sleep(math.max(0, pttTailTimeMS))
 		} finally serialLock.synchronized {
 			if (ser eq port) port.setRTS(false)
 		}
 	}
 
-	override def stop(): Unit = {
-		alreadyRunning = false
-		try service.unregisterReceiver(receiver)
-		catch { case _: IllegalArgumentException => () }
-		try super.stop()
-		finally serialLock.synchronized {
+	def stop(): Unit = {
+		if (alreadyRunning) {
+			alreadyRunning = false
+			try service.unregisterReceiver(receiver)
+			catch { case _: IllegalArgumentException => () }
+		}
+		serialLock.synchronized {
 			try {
 				if (ser != null) {
 					val port = ser
@@ -169,7 +195,6 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 				return
 			}
 			con = connection
-			ser = port
 			val baudrate = prefs.getStringInt("baudrate", 115200)
 			port.setBaudRate(baudrate)
 			port.setDataBits(UsbSerialInterface.DATA_BITS_8)
@@ -177,9 +202,10 @@ class DigiRig(service : AprsService, prefs : PrefsWrapper) extends AfskUploader(
 			port.setParity(UsbSerialInterface.PARITY_NONE)
 			port.setFlowControl(UsbSerialInterface.FLOW_CONTROL_OFF)
 			port.setRTS(false)
+			ser = port
 			prefs.prefs.edit().putString(UsbTnc.deviceHandle(dev), prefs.getString("proto", "afsk")).commit()
 			log("Opened " + port.getClass.getSimpleName() + " at " + baudrate + "bd")
-			signalReady()
+			onReady()
 		}
 	}
 }

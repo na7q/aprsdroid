@@ -67,7 +67,7 @@ class BackendPrefs extends PreferenceActivity
 	}
 
 	override def onSharedPreferenceChanged(sp: SharedPreferences, key : String) {
-		if (key == "proto" || key == "link" || key == "aprsis" || key == "afsk") {
+		if (key == "proto" || key == "link" || key == "aprsis" || key == "afsk" || key == "afsk300.ptt" || key == "varahf.ptt") {
 			setPreferenceScreen(null)
 			loadXml()
 		}
