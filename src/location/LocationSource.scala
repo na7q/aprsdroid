@@ -5,14 +5,29 @@ import android.Manifest
 object LocationSource {
 	val DEFAULT_CONNTYPE = "smartbeaconing"
 
-	def instanciateLocation(service : AprsService, prefs : PrefsWrapper) : LocationSource = {
-		prefs.getString("loc_source", DEFAULT_CONNTYPE) match {
-			case "smartbeaconing" => new SmartBeaconing(service, prefs)
-			case "periodic" => new PeriodicGPS(service, prefs)
-			case "manual" => new FixedPosition(service, prefs)
+	def instanciateLocation(service: AprsService, prefs: PrefsWrapper): LocationTracker = {
+		val host = new LocationTrackingHost {
+			override def getContext(): android.content.Context = service
+			override def getHandler(): android.os.Handler = service.handler
+			override def getRunning(): Boolean = AprsService.running
+			override def getString(key: String, defaultValue: String): String =
+				prefs.getString(key, defaultValue)
+			override def getInt(key: String, defaultValue: Int): Int =
+				prefs.getStringInt(key, defaultValue)
+			override def getFloat(key: String, defaultValue: Float): Float =
+				prefs.getStringFloat(key, defaultValue)
+			override def getBoolean(key: String, defaultValue: Boolean): Boolean =
+				prefs.getBoolean(key, defaultValue)
+			override def postLocation(location: android.location.Location): Unit = service.postLocation(location)
+			override def postAbort(message: String): Unit = service.postAbort(message)
 		}
-		
+		prefs.getString("loc_source", DEFAULT_CONNTYPE) match {
+			case "smartbeaconing" => new SmartBeaconing(host)
+			case "periodic" => new PeriodicGPS(host)
+			case "manual" => new FixedPosition(host)
+		}
 	}
+
 	def instanciatePrefsAct(prefs : PrefsWrapper) = {
 		val isMetric = prefs.getString("p.units", "1") == "1"
 		prefs.getString("loc_source", DEFAULT_CONNTYPE) match {
@@ -28,10 +43,4 @@ object LocationSource {
 			case "manual" => Set()
 		}
 	}
-}
-
-abstract class LocationSource {
-	// the start function might be called multiple times!
-	def start(singleShot : Boolean) : String
-	def stop()
 }
