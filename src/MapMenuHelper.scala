@@ -174,8 +174,8 @@ trait MapMenuHelper extends UIHelper with OnClickListener {
 
 	def updateCoordinateInfo(lat : Float, lon : Float): Unit = {
 		resultIntent.putExtra("lat", lat).putExtra("lon", lon)
-		val (lat_s, lon_s) = AprsPacket.formatCoordinates(lat, lon)
-		infoText.setText(lat_s + "\n" + lon_s)
+		val coordinates = AprsPacket.formatCoordinates(lat, lon)
+		infoText.setText(coordinates.getLatitude() + "\n" + coordinates.getLongitude())
 		accept.setEnabled(true);
 	}
 }

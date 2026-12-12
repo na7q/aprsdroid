@@ -83,7 +83,11 @@ class TcpUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBacke
 				val sc = SSLContext.getInstance("TLS")
 				sc.init(kmf.getKeyManagers(), Array(new NaiveTrustManager()), null)
 
-				val (host, port) = AprsPacket.parseHostPort(hostport, 24580)
+				val endpoint = AprsPacket.parseHostPort(hostport, 24580)
+
+				val host = endpoint.getHost()
+
+				val port = endpoint.getPort()
 				service.postAddPost(StorageDatabase.Post.TYPE_INFO, R.string.post_info,
 					service.getString(R.string.post_connecting, host, port.asInstanceOf[AnyRef]))
 
@@ -114,7 +118,9 @@ class TcpUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBacke
                                 if (prefs.getProto() == "aprsis")
                                         socket = init_ssl_socket(hostport)
 				if (socket == null) {
-					val (host, port) = AprsPacket.parseHostPort(hostport, 14580)
+					val endpoint = AprsPacket.parseHostPort(hostport, 14580)
+					val host = endpoint.getHost()
+					val port = endpoint.getPort()
 					service.postAddPost(StorageDatabase.Post.TYPE_INFO, R.string.post_info,
 						service.getString(R.string.post_connecting, host, port.asInstanceOf[AnyRef]))
 					// hack: let the UI thread post a Toast with a passcode warning - only needed in non-SSL mode

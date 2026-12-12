@@ -401,17 +401,19 @@ class AprsService extends Service {
 		Log.d("MICE", s"Set Ambiguity $ambiguity")
 		
 		val miceStatus = prefs.getString("p__location_mice_status", "Off Duty")
-		val (a, b, c) = AprsPacket.statusToBits(miceStatus)
+		val statusBits = AprsPacket.statusToBits(miceStatus)
 
 		val status_freq = AprsPacket.formatFreqMice(prefs.getStringFloat("frequency", 0.0f))
-		val (status_spd, course) = AprsPacket.formatCourseSpeedMice(location)
+		val courseSpeed = AprsPacket.formatCourseSpeedMice(location)
 
 		// Encoding process
-		val (infoString, west, longOffset) = AprsPacket.encodeInfo(location.getLongitude, status_spd, course, symbol)
-		val destString = AprsPacket.encodeDest(location.getLatitude, longOffset, west, a, b, c, ambiguity)
+		val info = AprsPacket.encodeInfo(location.getLongitude, courseSpeed.getSpeed(), courseSpeed.getCourse(), symbol)
+		val infoString = info.getPayload()
+		val destString = AprsPacket.encodeDest(location.getLatitude, info.getLongOffset(), info.getWest(),
+			statusBits.getA(), statusBits.getB(), statusBits.getC(), ambiguity)
 		
 		val altitudeValue = if (prefs.getBoolean("priv_altitude", true)) {
-		  AprsPacket.formatAltitudeMice(location)
+		  Option(AprsPacket.formatAltitudeMice(location))
 		} else {
 		  None
 		}

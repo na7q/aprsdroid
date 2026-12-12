@@ -13,7 +13,9 @@ class UdpUploader(prefs : PrefsWrapper) extends AprsBackend(prefs) {
 	def start() = true
 
 	def update(packet : APRSPacket) : String = {
-		val (h, port) = AprsPacket.parseHostPort(host, 8080)
+		val endpoint = AprsPacket.parseHostPort(host, 8080)
+		val h = endpoint.getHost()
+		val port = endpoint.getPort()
 		val addr = InetAddress.getByName(h)
 		val pbytes = (login + "\r\n" + packet + "\r\n").getBytes()
 		socket.send(new DatagramPacket(pbytes, pbytes.length, addr, port))
