@@ -263,6 +263,8 @@
 <string name="p_hwacceleration_title">Enable Hardware Acceleration</string>
 <!-- array of connection types -->
 <string name="p_conn_aprsis">Internet (APRS-IS)</string>
+<string name="p_conn_afsk300">AFSK 300 (VOX)</string>
+<string name="p_afsk300_audio_summary">300 baud HF APRS at 1600/1800 Hz. Connect your radio audio to Android and use radio VOX for transmit.</string>
 <string name="p_conn_varahf">VARA HF (VOX)</string>
 <string name="p_varahf_audio_summary">Connect your radio audio to Android and use radio VOX for transmit. VARA HF broadcasts use a 500 Hz waveform.</string>
 <string name="p_conn_afsk">Audio (AFSK)</string>

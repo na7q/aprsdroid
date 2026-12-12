@@ -8,8 +8,45 @@ import java.util.concurrent.atomic.AtomicReference
 import net.ab0oo.aprs.parser.{APRSPacket, Parser}
 import scala.util.control.NonFatal
 
-class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBackend(prefs) {
-	private val tag = "APRSdroid.VaraHf"
+private[app] trait VoxPacketModem {
+	def encode(frame: Array[Byte]): Array[Short]
+	def receive(pcm: Array[Short]): Unit
+	def nextPacket(): Array[Byte]
+	def reset(): Unit
+	def close(): Unit
+}
+
+class VaraHfUploader(service: AprsService, prefs: PrefsWrapper)
+		extends VoxAudioUploader(service, prefs, "VARA HF") {
+	override protected def openModem(): VoxPacketModem = {
+		val receiver = VaraHfModem.create()
+		new VoxPacketModem {
+			def encode(frame: Array[Byte]): Array[Short] = VaraHfModem.encode(frame)
+			def receive(pcm: Array[Short]): Unit = VaraHfModem.receive(receiver, pcm)
+			def nextPacket(): Array[Byte] = VaraHfModem.nextPacket(receiver)
+			def reset(): Unit = VaraHfModem.reset(receiver)
+			def close(): Unit = VaraHfModem.destroy(receiver)
+		}
+	}
+}
+
+class Afsk300Uploader(service: AprsService, prefs: PrefsWrapper)
+		extends VoxAudioUploader(service, prefs, "AFSK 300") {
+	override protected def openModem(): VoxPacketModem = new VoxPacketModem {
+		private val modem = new Afsk300Modem()
+		def encode(frame: Array[Byte]): Array[Short] =
+			Afsk300Modem.encode(frame, prefs.getStringInt("afsk300.prefix", 500))
+		def receive(pcm: Array[Short]): Unit = modem.receive(pcm)
+		def nextPacket(): Array[Byte] = modem.nextPacket()
+		def reset(): Unit = modem.reset()
+		def close(): Unit = ()
+	}
+}
+
+abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name: String)
+		extends AprsBackend(prefs) {
+	protected def openModem(): VoxPacketModem
+	private val tag = "APRSdroid.VoxAudio"
 	private val rate = 48000
 	private val block = 480
 	private val encoding = AudioFormat.ENCODING_PCM_16BIT
@@ -24,7 +61,7 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 		running = true
 		worker = new Thread(new Runnable {
 			override def run(): Unit = runAudio()
-		}, "VARA HF audio")
+		}, name + " audio")
 		worker.start()
 		false // Audio initialization completes on the worker.
 	}
@@ -36,18 +73,18 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 	}
 
 	def update(packet: APRSPacket): String = synchronized {
-		if (!running) "VARA HF stopped"
-		else if (pending.compareAndSet(null, packet.toAX25Frame())) "VARA HF queued"
-		else "VARA HF busy"
+		if (!running) name + " stopped"
+		else if (pending.compareAndSet(null, packet.toAX25Frame())) name + " queued"
+		else name + " busy"
 	}
 
 	private def runAudio(): Unit = {
 		var mic: AudioRecord = null
-		var receiver = 0L
+		var modem: VoxPacketModem = null
 		try {
 			if (Build.VERSION.SDK_INT < 21)
-				throw new IOException("VARA HF requires Android 5.0 or later")
-			receiver = VaraHfModem.create()
+				throw new IOException(name + " requires Android 5.0 or later")
+			modem = openModem()
 			val min = AudioRecord.getMinBufferSize(rate, input, encoding)
 			if (min <= 0) throw new IOException("48 kHz audio input is unavailable")
 			mic = new AudioRecord(VaraHfModem.AUDIO_SOURCE, rate, input, encoding,
@@ -66,7 +103,7 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 				val frame = pending.getAndSet(null)
 				if (frame != null) {
 					try {
-						val tx = VaraHfModem.encode(frame)
+						val tx = modem.encode(frame)
 						if (running) {
 							mic.stop()
 							try play(tx)
@@ -74,19 +111,19 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 								if (running) mic.startRecording()
 							}
 							// Drop any partial burst from before the radio was keyed.
-							VaraHfModem.reset(receiver)
+							modem.reset()
 							filled = 0
 						}
 					} catch {
-						case e: IOException => if (running) report(e)
+						case NonFatal(e) => if (running) report(e)
 					}
 				} else {
 					val count = mic.read(pcm, filled, block - filled)
 					if (count < 0) throw new IOException("Radio audio read failed (" + count + ")")
 					filled += count
 					if (filled == block && running) {
-						VaraHfModem.receive(receiver, pcm)
-						deliver(receiver)
+						modem.receive(pcm)
+						deliver(modem)
 						filled = 0
 					}
 				}
@@ -100,7 +137,7 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 				try {
 					if (mic != null) mic.release()
 				} finally {
-					if (receiver != 0L) VaraHfModem.destroy(receiver)
+					if (modem != null) modem.close()
 				}
 			} finally synchronized {
 				running = false
@@ -110,14 +147,14 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 		}
 	}
 
-	private def deliver(receiver: Long): Unit = {
-		var frame = VaraHfModem.nextPacket(receiver)
+	private def deliver(modem: VoxPacketModem): Unit = {
+		var frame = modem.nextPacket()
 		while (running && frame != null) {
 			try service.postSubmit(Parser.parseAX25(frame).toString().trim())
 			catch {
 				case NonFatal(e) => Log.w(tag, "Invalid AX.25 frame", e)
 			}
-			frame = VaraHfModem.nextPacket(receiver)
+			frame = modem.nextPacket()
 		}
 	}
 
@@ -126,20 +163,20 @@ class VaraHfUploader(service: AprsService, prefs: PrefsWrapper) extends AprsBack
 			pcm.length * 2, AudioTrack.MODE_STATIC)
 		try {
 			if (track.write(pcm, 0, pcm.length) != pcm.length)
-				throw new IOException("Unable to buffer VARA HF transmission")
+				throw new IOException("Unable to buffer " + name + " transmission")
 			track.play()
 			val timeout = System.nanoTime() + pcm.length.toLong * 1000000000L / rate + 2000000000L
 			while (running && track.getPlaybackHeadPosition < pcm.length && System.nanoTime() < timeout)
 				Thread.sleep(10)
 			if (running && track.getPlaybackHeadPosition < pcm.length)
-				throw new IOException("VARA HF audio playback timed out")
+				throw new IOException(name + " audio playback timed out")
 		} finally {
 			track.release()
 		}
 	}
 
 	private def report(error: Throwable): Unit = {
-		Log.e(tag, "VARA HF audio error", error)
-		service.postAbort("VARA HF: " + error.getMessage)
+		Log.e(tag, name + " audio error", error)
+		service.postAbort(name + ": " + error.getMessage)
 	}
 }

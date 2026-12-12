@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <Preference android:summary="@string/p_afsk300_audio_summary" android:selectable="false" />
+    <EditTextPreference
+        android:key="afsk300.prefix"
+        android:title="@string/p_afsk_prefix"
+        android:summary="@string/p_afsk_prefix_summary"
+        android:dialogTitle="@string/p_afsk_prefix_entry"
+        android:inputType="number"
+        android:defaultValue="500" />
+</PreferenceScreen>
