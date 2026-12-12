@@ -1,5 +1,7 @@
 package org.aprsdroid.app
 
+import scala.collection.JavaConverters._
+
 import android.content.Intent
 import android.location.Location
 import android.os.{Bundle, Handler}
@@ -74,10 +76,10 @@ trait MapMenuHelper extends UIHelper with OnClickListener {
 		val modesmenu = menu.findItem(R.id.overlays).getSubMenu()
 		val defaultMapMode = MapModes.defaultMapMode(this, prefs)
 		Log.d(TAG, "default " + defaultMapMode.tag)
-		for (mode <- MapModes.all_mapmodes) {
-			val item_found = modesmenu.findItem(mode.menu_id) 
+		for (mode <- MapModes.modes(this).asScala) {
+			val item_found = modesmenu.findItem(mode.menuId)
 			val item = if (item_found != null) item_found else 
-				modesmenu.add(R.id.mapmodes, mode.menu_id, 0, mode.title)
+				modesmenu.add(R.id.mapmodes, mode.menuId, 0, null.asInstanceOf[CharSequence])
 			Log.d(TAG, "menu item " + item.getTitle + " for " + mode.tag)
 			item.setCheckable(true)
 			if (mode == defaultMapMode)
@@ -115,13 +117,13 @@ trait MapMenuHelper extends UIHelper with OnClickListener {
 		invalidateOptionsMenu()
 	}
 
-	def switchMapActivity(cls : Class[_]) = {
+	def switchMapActivity() = {
 		MapModes.startMap(this, prefs, targetcall)
 		finish()
 	}
 
 	def setMapMode(mm : MapMode) = {
-		switchMapActivity(mm.viewClass)
+		switchMapActivity()
 	}
 
 	def onMapModeItem(mi : MenuItem, mm : MapMode): Boolean = {
@@ -132,7 +134,7 @@ trait MapMenuHelper extends UIHelper with OnClickListener {
 	}
 
 	abstract override def onOptionsItemSelected(mi : MenuItem) : Boolean = {
-		val mapmode = MapModes.fromMenuItem(mi)
+		val mapmode = MapModes.fromMenuItem(this, mi)
 		if (mapmode != null)
 			return onMapModeItem(mi, mapmode)
 		mi.getItemId match {

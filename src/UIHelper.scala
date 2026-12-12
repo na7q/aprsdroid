@@ -1,4 +1,6 @@
 package org.aprsdroid.app
+
+import scala.collection.JavaConverters._
 // this class is a hack containing all the common UI code for different Activity subclasses
 
 import _root_.android.app.{Activity, ListActivity}
@@ -86,7 +88,7 @@ trait UIHelper extends Activity
 	}
 	def currentListOfPermissions() : Array[String] = {
 		val bi_perms = AprsBackend.defaultBackendPermissions(prefs)
-		val ls_perms = LocationSource.getPermissions(prefs)
+		val ls_perms = LocationSource.getPermissions(prefs).asScala.toSet
 		(bi_perms ++ ls_perms).toArray
 	}
 

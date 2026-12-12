@@ -203,7 +203,7 @@ private[app] final class DigiRigPtt(service: AprsService, prefs: PrefsWrapper, o
 			port.setFlowControl(UsbSerialInterface.FLOW_CONTROL_OFF)
 			port.setRTS(false)
 			ser = port
-			prefs.prefs.edit().putString(UsbTnc.deviceHandle(dev), prefs.getString("proto", "afsk")).commit()
+			prefs.prefs.edit().putString(UsbDevicePreferences.key(dev), prefs.getString("proto", "afsk")).commit()
 			log("Opened " + port.getClass.getSimpleName() + " at " + baudrate + "bd")
 			onReady()
 		}

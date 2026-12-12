@@ -300,7 +300,7 @@ class MapLibreAct extends Activity with MapLoaderBase {
 	}
 
 	override def setMapMode(mode: MapMode): Unit = {
-		if (mode.viewClass != classOf[MapLibreAct]) super.setMapMode(mode)
+		if (mode.activityClassName != classOf[MapLibreAct].getName) super.setMapMode(mode)
 	}
 
 	override def loadMapViewPosition(lat: Float, lon: Float, zoom: Float): Unit =

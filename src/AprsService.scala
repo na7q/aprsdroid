@@ -83,7 +83,21 @@ class AprsService extends Service {
 	lazy val db = StorageDatabase.open(this)
 
 	lazy val msgService = new MessageService(this)
-	lazy val locSource = LocationSource.instanciateLocation(this, prefs)
+	lazy val locSource = LocationSource.create(new LocationTrackingHost {
+			override def getContext(): android.content.Context = AprsService.this
+			override def getHandler(): android.os.Handler = AprsService.this.handler
+			override def getRunning(): Boolean = AprsService.running
+			override def getString(key: String, defaultValue: String): String =
+				prefs.getString(key, defaultValue)
+			override def getInt(key: String, defaultValue: Int): Int =
+				prefs.getStringInt(key, defaultValue)
+			override def getFloat(key: String, defaultValue: Float): Float =
+				prefs.getStringFloat(key, defaultValue)
+			override def getBoolean(key: String, defaultValue: Boolean): Boolean =
+				prefs.getBoolean(key, defaultValue)
+			override def postLocation(location: android.location.Location): Unit = AprsService.this.postLocation(location)
+			override def postAbort(message: String): Unit = AprsService.this.postAbort(message)
+		}, prefs)
 	lazy val msgNotifier = msgService.createMessageNotifier()
 	lazy val digipeaterService = new DigipeaterService(prefs, TAG, sendDigipeatedPacket)
 	lazy val igateService = new IgateService(this, prefs)
