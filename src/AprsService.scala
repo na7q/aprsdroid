@@ -68,7 +68,7 @@ object AprsService {
 	implicit def block2runnable[F](f: => F) = new Runnable() { def run() { f } }
 }
 
-class AprsService extends Service {
+class AprsService extends Service with PacketServiceHost {
 	import AprsService._
 	val TAG = "APRSdroid.Service"
 
@@ -79,6 +79,12 @@ class AprsService extends Service {
 	lazy val prefs = new PrefsWrapper(this)
 
 	val handler = new Handler()
+
+	override def getService(): Service = this
+	override def getHandler(): Handler = handler
+	override def getPrefs(): PrefsWrapper = prefs
+	override def createProtocol(input: java.io.InputStream, output: java.io.OutputStream): TncProto =
+		AprsBackend.instanciateProto(this, input, output)
 
 	lazy val db = StorageDatabase.open(this)
 
