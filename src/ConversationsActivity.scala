@@ -18,7 +18,7 @@ class ConversationsActivity extends LoadingListActivity
 	menu_id = R.id.conversations
 
 	lazy val mycall = prefs.getCallSsid()
-	lazy val pla = new ConversationListAdapter(this, prefs)
+	lazy val pla = new ConversationListAdapter(this)
 
 	lazy val newConversationBtn = findViewById(R.id.new_conversation).asInstanceOf[Button]
 

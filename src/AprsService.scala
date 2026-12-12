@@ -84,7 +84,18 @@ class AprsService extends Service with PacketServiceHost {
 	override def getHandler(): Handler = handler
 	override def getPrefs(): PrefsWrapper = prefs
 	override def createProtocol(input: java.io.InputStream, output: java.io.OutputStream): TncProto =
-		AprsBackend.instanciateProto(this, input, output)
+		AprsBackend.createProtocol(this, input, output)
+	override def createRadioBackend(name: String, settings: PrefsWrapper): PacketBackend = name match {
+		case "afsk300" => new Afsk300Uploader(this, settings)
+		case "varahf" => new VaraHfUploader(this, settings)
+		case "afsk300.digirig" => new Afsk300Uploader(this, settings, digiRig = true)
+		case "varahf.digirig" => new VaraHfUploader(this, settings, digiRig = true)
+		case "vox" => new AfskUploader(this, settings)
+		case "bluetooth" => new BluetoothTnc(this, settings)
+		case "ble" => new BluetoothLETnc(this, settings)
+		case "usb" => new UsbTnc(this, settings)
+		case "digirig" => new DigiRig(this, settings)
+	}
 
 	lazy val db = StorageDatabase.open(this)
 
@@ -215,7 +226,7 @@ class AprsService extends Service with PacketServiceHost {
 	def startPoster() {
 		if (poster != null)
 			poster.stop()
-		poster = AprsBackend.instanciateUploader(this, prefs)
+		poster = AprsBackend.createUploader(this, prefs)
 		if (poster.start())
 			onPosterStarted()
 	}

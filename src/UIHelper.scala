@@ -87,7 +87,7 @@ trait UIHelper extends Activity
 		Toast.makeText(this, toastId, Toast.LENGTH_SHORT).show()
 	}
 	def currentListOfPermissions() : Array[String] = {
-		val bi_perms = AprsBackend.defaultBackendPermissions(prefs)
+		val bi_perms = AprsBackend.defaultBackendPermissions(prefs).asScala.toSet
 		val ls_perms = LocationSource.getPermissions(prefs).asScala.toSet
 		(bi_perms ++ ls_perms).toArray
 	}
@@ -126,7 +126,7 @@ trait UIHelper extends Activity
 		import AprsBackend._
 		// a valid passcode must be entered for "required",
 		// "" and "-1" are accepted as well for "optional"
-		defaultBackendInfo(prefs).need_passcode match {
+		defaultBackendInfo(prefs).needPasscode match {
 		case PASSCODE_NONE => false
 		case PASSCODE_OPTIONAL =>
 			!AprsPacket.passcodeAllowed(call, pass, true)
@@ -239,8 +239,7 @@ trait UIHelper extends Activity
 		if (prefs.getString("proto", null) == null) {
 			// Upgrade the legacy connection preference before validating it.
 			val backend = prefs.getString("backend", "tcp")
-			val connection = AprsBackend.backend_upgrade.getOrElse(backend,
-				AprsBackend.backend_upgrade("tcp")).split("-")
+			val connection = AprsBackend.upgradeBackend(backend).split("-")
 			prefs.prefs.edit()
 				.putString("proto", connection(0))
 				.putString("link", connection(1))

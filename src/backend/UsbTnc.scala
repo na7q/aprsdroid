@@ -152,7 +152,7 @@ class UsbTnc(service : AprsService, prefs : PrefsWrapper) extends PacketBackend 
 			log("Opened " + ser.getClass().getSimpleName() + " at " + baudrate + "bd")
 			sis = new SerialInputStream(ser)
 			try {
-				proto = AprsBackend.instanciateProto(service, sis, new SerialOutputStream(ser))
+				proto = AprsBackend.createProtocol(service, sis, new SerialOutputStream(ser))
 			} catch {
 				case e : IllegalArgumentException =>
 				service.postAbort(e.getMessage()); running = false

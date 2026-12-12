@@ -10,6 +10,7 @@ interface PacketServiceHost {
     val handler: Handler
     val prefs: PrefsWrapper
 
+    fun createRadioBackend(name: String, prefs: PrefsWrapper): PacketBackend
     fun createProtocol(input: InputStream, output: OutputStream): TncProto
     fun postAbort(message: String)
     fun postSubmit(packet: String)

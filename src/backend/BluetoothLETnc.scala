@@ -105,7 +105,7 @@ class BluetoothLETnc(service : AprsService, prefs : PrefsWrapper) extends Packet
 		// are done out of order.
 		reconnect = true 	// Always attempt to reconnect if the connection is not explicitly closed.
 		retries = 0				// No longer need to retry.
-		proto = AprsBackend.instanciateProto(service, bleInputStream, bleOutputStream)
+		proto = AprsBackend.createProtocol(service, bleInputStream, bleOutputStream)
 		info(R.string.bt_connected)
 		conn.start()
 	}

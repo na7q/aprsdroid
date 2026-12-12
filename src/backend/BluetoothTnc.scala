@@ -117,7 +117,7 @@ class BluetoothTnc(service : AprsService, prefs : PrefsWrapper) extends PacketBa
 				}
 				log(R.string.bt_connected)
 
-			proto = AprsBackend.instanciateProto(service, socket.getInputStream(), socket.getOutputStream())
+			proto = AprsBackend.createProtocol(service, socket.getInputStream(), socket.getOutputStream())
 			Log.d(TAG, "init_socket() done")
 		}
 
