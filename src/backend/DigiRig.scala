@@ -17,31 +17,12 @@ import scala.util.control.NonFatal
 
 import com.felhr.usbserial._
 
-object DigiRig {
-	def deviceHandle(dev : UsbDevice) = {
-		"usb_%04x_%04x_%s".format(dev.getVendorId(), dev.getProductId(), dev.getDeviceName())
-	}
-
-	def checkDeviceHandle(prefs : SharedPreferences, dev_p : android.os.Parcelable) : Boolean = {
-		if (dev_p == null)
-			return false
-		val dev = dev_p.asInstanceOf[UsbDevice]
-		val last_use = prefs.getString(deviceHandle(dev), null)
-		if (last_use == null)
-			return false
-		prefs.edit().putString("proto", last_use)
-			    .putString("link", "usb").commit()
-		true
-	}
-}
-
-class DigiRig(service: AprsService, prefs: PrefsWrapper) extends AfskUploader(service, prefs) {
-	override val TAG = "APRSdroid.Digirig"
+class DigiRig(service: AprsService, prefs: PrefsWrapper) extends AfskUploader(service, prefs, "APRSdroid.Digirig") {
 	private val ptt = new DigiRigPtt(service, prefs, () => signalReady())
 	private val started = new AtomicBoolean(false)
 
 	private def signalReady(): Unit = {
-		if (audioRunning && ptt.isReady && (!use_bt || bluetoothReady)
+		if (getAudioRunning() && ptt.isReady && (!getUseBluetooth() || getBluetoothReady())
 			&& started.compareAndSet(false, true)) service.postPosterStarted()
 	}
 
@@ -54,7 +35,7 @@ class DigiRig(service: AprsService, prefs: PrefsWrapper) extends AfskUploader(se
 		false
 	}
 
-	override protected def withPtt(play: => Unit): Unit = ptt.transmit(audioRunning)(play)
+	override protected def withPtt(play: Runnable): Unit = ptt.transmit(getAudioRunning())(play.run())
 
 	override def stop(): Unit = {
 		try super.stop()
