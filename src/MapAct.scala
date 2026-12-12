@@ -442,8 +442,7 @@ class StationOverlay(icons : Drawable, context : MapAct, db : StorageDatabase) e
 				}
 			}
 		}
-		import AprsService.block2runnable
-		context.handler.post { context.updateCoordinateInfo() }
+		context.handler.post(new Runnable { override def run(): Unit = context.updateCoordinateInfo() })
 	}
 
 	def addStation(sta : OSMStation) {

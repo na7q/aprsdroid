@@ -1,0 +1,421 @@
+package org.aprsdroid.app
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.Executors
+import net.ab0oo.aprs.parser.*
+import org.aprsdroid.app.StorageDatabase.Post
+import org.aprsdroid.app.settings.R
+
+class AprsService : Service(), PacketServiceHost {
+    override val service: Service get() = this
+    override val handler = Handler(Looper.getMainLooper())
+    override val prefs by lazy { PrefsWrapper(this) }
+    private val version by lazy {
+        "APDR" + packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+            .filter { it.isDigit() }.take(2)
+    }
+    private val database by lazy { StorageDatabase.open(this) }
+    private val transmitter = Executors.newCachedThreadPool()
+    @Volatile private var poster: PacketBackend? = null
+    private var singleShot = false
+    private var igateRunning = false
+    private var receiverRegistered = false
+
+    private val messages by lazy { MessageService(this, object : MessageService.Sender {
+        override fun send(message: MessagePacket) {
+            val packet = newPacket(message)
+            sendPacket(packet)
+            sendIsPacket(packet.toString())
+        }
+    }) }
+    private val messageReceiver by lazy { messages.createMessageNotifier() }
+    private val locationSource by lazy { LocationSource.create(object : LocationTrackingHost {
+        override val context: Context get() = this@AprsService
+        override val handler: Handler get() = this@AprsService.handler
+        override val running: Boolean get() = AprsService.running
+        override fun getString(key: String, defaultValue: String) = prefs.getString(key, defaultValue) ?: defaultValue
+        override fun getInt(key: String, defaultValue: Int) = prefs.getStringInt(key, defaultValue)
+        override fun getFloat(key: String, defaultValue: Float) = prefs.getStringFloat(key, defaultValue)
+        override fun getBoolean(key: String, defaultValue: Boolean) = prefs.getBoolean(key, defaultValue)
+        override fun postLocation(location: Location) = this@AprsService.postLocation(location)
+        override fun postAbort(message: String) = this@AprsService.postAbort(message)
+    }, prefs) }
+    private val digipeater by lazy { DigipeaterService(prefs, TAG, object : DigipeaterService.Sender {
+        override fun send(packet: String) = sendForwardedPacket(packet, DIGIPEATED)
+    }) }
+    private val igate by lazy { IgateService(object : IgateService.Host {
+        override val version: String get() = this@AprsService.version
+        override fun addPost(type: Int, status: String, message: String) =
+            this@AprsService.addPost(type, status, message)
+        override fun sendThirdPartyPacket(packet: String) = sendForwardedPacket(packet, IS_TO_RF)
+    }, prefs) }
+
+    override fun createProtocol(input: InputStream, output: OutputStream): TncProto =
+        AprsBackend.createProtocol(this, input, output)
+
+    override fun createRadioBackend(name: String, prefs: PrefsWrapper): PacketBackend = when (name) {
+        "afsk300" -> Afsk300Uploader(this, prefs, false)
+        "varahf" -> VaraHfUploader(this, prefs, false)
+        "afsk300.digirig" -> Afsk300Uploader(this, prefs, true)
+        "varahf.digirig" -> VaraHfUploader(this, prefs, true)
+        "vox" -> AfskUploader(this, prefs)
+        "bluetooth" -> BluetoothTnc(this, prefs)
+        "ble" -> BluetoothLETnc(this, prefs)
+        "usb" -> UsbTnc(this, prefs)
+        "digirig" -> DigiRig(this, prefs)
+        else -> error("Unknown radio backend $name")
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null) handleStart(intent)
+        return START_REDELIVER_INTENT
+    }
+
+    private fun handleStart(intent: Intent) {
+        when (intent.action) {
+            SERVICE_STOP -> {
+                prefs.setBoolean("service_running", false)
+                stopSelf()
+                return
+            }
+            IGATE_START -> { startIgate(); return }
+            IGATE_STOP -> { stopIgate(); return }
+            SERVICE_SEND_PACKET -> {
+                val data = intent.getStringExtra("data")
+                if (running && data != null) sendPacket(Parser.parseBody(prefs.getCallSsid(), version, null, data))
+                return
+            }
+            SERVICE_FREQUENCY -> {
+                val raw = intent.getStringExtra("frequency") ?: return
+                val frequency = raw.replace("MHz", "").trim { it <= ' ' }
+                val stored = if (frequency.toFloatOrNull() == null) "" else frequency
+                if (prefs.getString("frequency", null) == stored) return
+                prefs.set("frequency", stored)
+                if (!running) return
+            }
+        }
+        if (intent.action == SERVICE_ONCE) {
+            singleShot = !running || singleShot
+            if (singleShot) toastStart(R.string.service_once)
+        } else toastStart(R.string.service_start)
+
+        foreground(prefs.getCallSsid())
+        if (running) {
+            posterStarted()
+        } else {
+            running = true
+            val adapter = AprsBackend.createUploader(this, prefs)
+            poster = adapter
+            if (adapter.start()) posterStarted()
+            registerReceiver(messageReceiver, IntentFilter(MESSAGETX))
+            receiverRegistered = true
+        }
+    }
+
+    private fun foreground(text: String) = ServiceNotifier.start(this, text, prefs.getProto() == "varahf")
+    private fun toastStart(id: Int) = showToast(getString(id, prefs.getLocationSourceName(), prefs.getBackendName()))
+    private fun showToast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+        addPost(Post.TYPE_INFO, null, text)
+    }
+
+    private fun supportsIgate(): Boolean {
+        val name = prefs.getBackendName()
+        return "KISS" in name || "AFSK" in name
+    }
+
+    private fun startIgate() {
+        if (prefs.getBoolean("service_running", false) && prefs.isIgateEnabled() && supportsIgate()) {
+            igate.start()
+            igateRunning = true
+        }
+    }
+
+    private fun stopIgate() {
+        igate.stop()
+        igateRunning = false
+    }
+
+    private fun posterStarted() {
+        if (!running) return
+        Log.d(TAG, "onPosterStarted")
+        val locationStatus = locationSource.start(singleShot)
+        val call = prefs.getCallSsid()
+        foreground("$call: $locationStatus")
+        messages.sendPendingMessages()
+        sendBroadcast(Intent(SERVICE_STARTED).putExtra(API_VERSION, API_VERSION_CODE).putExtra(CALLSIGN, call))
+        if (!singleShot) prefs.setBoolean("service_running", true)
+        if (!igateRunning && prefs.isIgateEnabled()) startIgate()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        val previous = poster
+        running = false
+        link_error = 0
+        poster = null
+        if (previous != null) {
+            previous.stop()
+            showToast(getString(R.string.service_stop))
+            sendBroadcast(Intent(SERVICE_STOPPED))
+            messages.stop()
+            locationSource.stop()
+        }
+        stopIgate()
+        if (receiverRegistered) unregisterReceiver(messageReceiver)
+        transmitter.shutdownNow()
+        ServiceNotifier.stop(this)
+        super.onDestroy()
+    }
+
+    private fun newPacket(payload: InformationField): APRSPacket = APRSPacket(prefs.getCallSsid(), version,
+        Digipeater.parseList(prefs.getString("digi_path", "WIDE1-1"), true), payload)
+
+    private fun formatLocation(symbol: String, status: String, location: Location): APRSPacket {
+        val position = Position(location.latitude, location.longitude, 0, symbol[0], symbol[1])
+        position.positionAmbiguity = prefs.getStringInt("priv_ambiguity", 0)
+        val compressed = prefs.getBoolean("compressed_location", false)
+        val speed = if (!prefs.getBoolean("priv_spdbear", true)) ""
+            else if (compressed) AprsPacket.formatCourseSpeedCompressed(location)
+            else AprsPacket.formatCourseSpeed(location)
+        val frequency = AprsPacket.formatFreq(speed, prefs.getStringFloat("frequency", 0f))
+        val altitude = if (!prefs.getBoolean("priv_altitude", true)) ""
+            else if (compressed && speed.isEmpty()) AprsPacket.formatAltitudeCompressed(location)
+            else AprsPacket.formatAltitude(location)
+        val comment = if (compressed) {
+            position.setCsTField(when {
+                speed.isNotEmpty() -> "$speed["
+                altitude.isEmpty() -> " sT"
+                else -> altitude + "3"
+            })
+            frequency + (if (speed.isEmpty()) "" else altitude) + " " + status
+        } else "$speed$frequency$altitude $status"
+        return newPacket(PositionPacket(position, comment, true).apply {
+            if (compressed) setCompressedFormat(true)
+        })
+    }
+
+    private fun formatMicE(symbol: String, status: String, location: Location): APRSPacket {
+        val privacy = 5 - prefs.getStringInt("priv_ambiguity", 0)
+        val ambiguity = if (privacy == 5) 0 else privacy
+        val bits = AprsPacket.statusToBits(prefs.getString("p__location_mice_status", "Off Duty") ?: "Off Duty")
+        val frequency = AprsPacket.formatFreqMice(prefs.getStringFloat("frequency", 0f))
+        val motion = AprsPacket.formatCourseSpeedMice(location)
+        val info = AprsPacket.encodeInfo(location.longitude, motion.speed.toDouble(), motion.course.toDouble(), symbol)
+        val destination = AprsPacket.encodeDest(location.latitude, info.longOffset, info.west, bits.a, bits.b, bits.c, ambiguity)
+        val altitude = if (prefs.getBoolean("priv_altitude", true))
+            AprsPacket.formatAltitudeMice(location)?.let { AprsPacket.altitude(it.toDouble()) }.orEmpty() else ""
+        val separator = if (status.isNotEmpty() && frequency.isNotEmpty()) " " else ""
+        val path = prefs.getString("digi_path", "WIDE1-1")
+        val route = if (path.isNullOrEmpty()) "" else ",$path"
+        return Parser.parse("${prefs.getCallSsid()}>$destination$route:${info.payload}$altitude$status$separator${frequency}[1")
+    }
+
+    private fun postLocation(location: Location) {
+        val symbol = prefs.getString("symbol", "")?.takeIf { it.length == 2 } ?: getString(R.string.default_symbol)
+        val status = prefs.getString("status", getString(R.string.default_status)) ?: ""
+        val packet = if (prefs.getBoolean("compressed_mice", false)) formatMicE(symbol, status, location)
+            else formatLocation(symbol, status, location)
+        Log.d(TAG, "packet: $packet")
+        sendPacket(packet, " (±${location.accuracy.toInt()}m)")
+        sendIsPacket(packet.toString())
+    }
+
+    private fun sendIsPacket(packet: String) {
+        if (igate.isConnectionRunning() && prefs.getBoolean("p.positiontois", false)) igate.handlePostSubmitData(packet)
+    }
+
+    private fun sendForwardedPacket(packet: String, status: String) {
+        try {
+            sendPacket(Parser.parse(packet), status)
+        } catch (error: Exception) {
+            Log.e(TAG, "Cannot send forwarded packet", error)
+        }
+    }
+
+    private fun sendPacket(packet: APRSPacket, suffix: String = "") {
+        val output = poster ?: return
+        if (transmitter.isShutdown) return
+        transmitter.execute {
+            val status = try {
+                val result = output.update(packet)
+                when (suffix) {
+                    DIGIPEATED -> suffix.also { addPost(Post.TYPE_DIGI, it, packet.toString()) }
+                    IS_TO_RF -> suffix.also { addPost(Post.TYPE_TX, it, packet.toString()) }
+                    else -> (result + suffix).also { addPost(Post.TYPE_POST, it, packet.toString()) }
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Packet transmit failed", error)
+                error.toString().also { addPost(Post.TYPE_ERROR, "Error", it) }
+            }
+            handler.post {
+                if (!running || poster !== output) return@post
+                if (singleShot) {
+                    singleShot = false
+                    stopSelf()
+                } else ServiceNotifier.notifyPosition(this, prefs.prefs, "${prefs.getCallSsid()}: $status", "pos_")
+            }
+        }
+    }
+
+    private fun parsePacket(timestamp: Long, message: String, source: Int) {
+        try {
+            val outer = Parser.parse(message)
+            val packet = if (outer.type == APRSTypes.T_THIRDPARTY)
+                Parser.parse(outer.aprsInformation.toString().substring(1)) else outer
+            if (source == Post.TYPE_INCMG && packet.sourceCall.equals(prefs.getCallSsid(), ignoreCase = true) &&
+                packet.lastUsedDigi != null) {
+                val text = getString(R.string.got_digipeated, packet.lastUsedDigi, packet.aprsInformation.toString())
+                ServiceNotifier.notifyPosition(this, prefs.prefs, text, "dgp_")
+                return
+            }
+            val field = packet.aprsInformation ?: return
+            if (packet.hasFault()) error("FAP fault")
+            when (field) {
+                is PositionPacket -> addPosition(timestamp, packet, field, field.position, null)
+                is ObjectPacket -> addPosition(timestamp, packet, field, field.position, field.objectName)
+                is MessagePacket -> messages.handleMessage(timestamp, packet, field, outer.digiString)
+            }
+        } catch (error: Exception) {
+            Log.d(TAG, "Unsupported packet: $message", error)
+        }
+    }
+
+    private fun addPosition(timestamp: Long, packet: APRSPacket, field: InformationField, position: Position, name: String?) {
+        val extension = field.extension as? CourseAndSpeedExtension
+        database.addPosition(timestamp, packet, position, extension, name)
+        sendBroadcast(Intent(POSITION).putExtra(SOURCE, packet.sourceCall)
+            .putExtra(LOCATION, AprsPacket.position2location(timestamp, position, extension))
+            .putExtra(CALLSIGN, name ?: packet.sourceCall).putExtra(PACKET, packet.toString()))
+    }
+
+    private fun parseHud(message: String) {
+        try {
+            val packet = Parser.parse(message)
+            val field = packet.aprsInformation ?: return
+            if (packet.hasFault()) error("FAP fault")
+            when (field) {
+                is PositionPacket -> hudPosition(packet, field, field.position, null)
+                is ObjectPacket -> hudPosition(packet, field, field.position, field.objectName)
+            }
+        } catch (error: Exception) {
+            sendBroadcast(Intent(HUD).putExtra("$PACKAGE.PACKET", message))
+        }
+    }
+
+    private fun hudPosition(packet: APRSPacket, field: InformationField, position: Position, name: String?) {
+        val comment = field.comment.orEmpty()
+        val intent = Intent(HUD)
+            .putExtra("$PACKAGE.SOURCE", packet.sourceCall)
+            .putExtra("$PACKAGE.LOCATION_LAT", (position.latitude * 1_000_000).toInt())
+            .putExtra("$PACKAGE.LOCATION_LON", (position.longitude * 1_000_000).toInt())
+            .putExtra("$PACKAGE.CALLSIGN", name ?: packet.sourceCall)
+            .putExtra("$PACKAGE.PACKET", packet.toString())
+            .putExtra("$PACKAGE.COMMENT", comment)
+            .putExtra("$PACKAGE.SYMBOL", "${position.symbolTable}${position.symbolCode}")
+            .putExtra("$PACKAGE.QRG", AprsPacket.parseQrg(comment).orEmpty())
+        (field.extension as? CourseAndSpeedExtension)?.let {
+            intent.putExtra("$PACKAGE.SPEED", it.speed * 115078 / 100000)
+            intent.putExtra("$PACKAGE.COURSE", it.course)
+        }
+        sendBroadcast(intent)
+    }
+
+    private fun addPost(type: Int, status: String?, message: String) {
+        val now = System.currentTimeMillis()
+        database.addPost(now, type, status, message)
+        if (type == Post.TYPE_POST || type == Post.TYPE_INCMG ||
+            (type == Post.TYPE_IG && prefs.getBoolean("p.positiontois", false))) {
+            parsePacket(now, message, type)
+            parseHud(message)
+        }
+        sendBroadcast(Intent(UPDATE).putExtra(TYPE, type).putExtra(STATUS, message))
+    }
+
+    override fun postAddPost(type: Int, status: Int, message: String) {
+        if (type == Post.TYPE_INFO && !prefs.getBoolean("conn_log", false)) return
+        handler.post {
+            addPost(type, getString(status), message)
+            when (type) {
+                Post.TYPE_INCMG -> messages.sendPendingMessages()
+                Post.TYPE_ERROR -> stopSelf()
+            }
+        }
+    }
+
+    override fun postSubmit(packet: String) {
+        postAddPost(Post.TYPE_INCMG, R.string.post_incmg, packet)
+        digipeater.processIncomingPost(packet)
+        if (prefs.isIgateEnabled() && supportsIgate()) igate.handlePostSubmitData(packet)
+    }
+
+    override fun postAbort(message: String) = postAddPost(Post.TYPE_ERROR, R.string.post_error, message)
+    override fun postPosterStarted() { handler.post { posterStarted() } }
+
+    override fun postLinkOn(message: Int) {
+        link_error = 0
+        sendBroadcast(Intent(LINK_ON).putExtra(LINK_INFO, message))
+        foreground(getString(R.string.status_linkon, getString(message)))
+    }
+
+    override fun postLinkOff(message: Int) {
+        link_error = message
+        sendBroadcast(Intent(LINK_OFF).putExtra(LINK_INFO, message))
+        foreground(getString(R.string.status_linkoff, getString(message)))
+    }
+
+    companion object {
+        private const val TAG = "APRSdroid.Service"
+        private const val DIGIPEATED = "Digipeated"
+        private const val IS_TO_RF = "APRS-IS > RF"
+        const val PACKAGE = "org.aprsdroid.app"
+        const val SERVICE = "$PACKAGE.SERVICE"
+        const val SERVICE_ONCE = "$PACKAGE.ONCE"
+        const val SERVICE_SEND_PACKET = "$PACKAGE.SEND_PACKET"
+        const val SERVICE_FREQUENCY = "$PACKAGE.FREQUENCY"
+        const val SERVICE_STOP = "$PACKAGE.SERVICE_STOP"
+        const val SERVICE_STARTED = "$PACKAGE.SERVICE_STARTED"
+        const val SERVICE_STOPPED = "$PACKAGE.SERVICE_STOPPED"
+        const val POSITION = "$PACKAGE.POSITION"
+        const val HUD = "$PACKAGE.HUD"
+        const val MICLEVEL = "$PACKAGE.MICLEVEL"
+        const val LINK_ON = "$PACKAGE.LINK_ON"
+        const val LINK_OFF = "$PACKAGE.LINK_OFF"
+        const val LINK_INFO = "$PACKAGE.LINK_INFO"
+        const val UPDATE = "$PACKAGE.UPDATE"
+        const val MESSAGE = "$PACKAGE.MESSAGE"
+        const val MESSAGETX = "$PACKAGE.MESSAGETX"
+        const val API_VERSION = "api_version"
+        const val CALLSIGN = "callsign"
+        const val TYPE = "type"
+        const val STATUS = "status"
+        const val LOCATION = "location"
+        const val SOURCE = "source"
+        const val PACKET = "packet"
+        const val DEST = "dest"
+        const val BODY = "body"
+        const val IGATE_START = "$PACKAGE.IGATE_START"
+        const val IGATE_STOP = "$PACKAGE.IGATE_STOP"
+        const val API_VERSION_CODE = 1
+
+        @JvmField val MSG_PRIV_INTENT = Intent(MESSAGE).setPackage(PACKAGE)
+        @JvmField val MSG_TX_PRIV_INTENT = Intent(MESSAGETX).setPackage(PACKAGE)
+        @JvmField @Volatile var running = false
+        @JvmField @Volatile var link_error = 0
+
+        @JvmStatic fun intent(context: Context, action: String): Intent =
+            Intent(action, null, context, AprsService::class.java)
+    }
+}

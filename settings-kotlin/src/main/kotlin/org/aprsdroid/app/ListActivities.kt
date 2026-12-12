@@ -1,0 +1,401 @@
+package org.aprsdroid.app
+
+import android.app.AlertDialog
+import android.app.ListActivity
+import android.content.BroadcastReceiver
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.database.Cursor
+import android.graphics.PorterDuff
+import android.os.Bundle
+import android.text.ClipboardManager
+import android.text.Editable
+import android.text.InputFilter
+import android.text.TextWatcher
+import android.view.ContextMenu
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.view.Window
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
+import android.widget.Toast
+import org.aprsdroid.app.StorageDatabase.Message
+import org.aprsdroid.app.StorageDatabase.Post
+import org.aprsdroid.app.StorageDatabase.Station
+import org.aprsdroid.app.settings.R
+
+@Suppress("DEPRECATION")
+open class LoadingListActivity(private val menuId: Int = -1) : ListActivity(), LoadingIndicator {
+    protected val ui by lazy { ActivityUi(this, this) }
+    protected val prefs get() = ui.prefs
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestWindowFeature(Window.FEATURE_INDETERMINATE_PROGRESS)
+        requestWindowFeature(Window.FEATURE_PROGRESS)
+    }
+
+    override fun onStartLoading() { setProgressBarIndeterminateVisibility(true) }
+    override fun onStopLoading() { setProgressBarIndeterminateVisibility(false) }
+
+    override fun onResume() {
+        super.onResume()
+        ui.setKeepScreenOn()
+        ui.setVolumeControls()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean = ui.createMenu(menu, menuId)
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean = ui.prepareMenu(menu)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = ui.menuAction(item) || super.onOptionsItemSelected(item)
+
+    override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
+        super.onCreateContextMenu(menu, view, info)
+        ui.contextMenu(menu, info)
+    }
+
+    override fun onContextItemSelected(item: MenuItem): Boolean {
+        val call = ui.cursor(item.menuInfo)?.let { StorageDatabase.cursor2call(it) } ?: return false
+        return ui.callAction(item.itemId, call)
+    }
+
+    override fun onRequestPermissionsResult(action: Int, permissions: Array<String>, results: IntArray) {
+        if (!ui.permissionResult(action, permissions, results)) super.onRequestPermissionsResult(action, permissions, results)
+    }
+}
+
+@Suppress("DEPRECATION")
+open class MainListActivity(private val launchName: String, menuId: Int) : LoadingListActivity(menuId) {
+    private val startStop by lazy { findViewById(R.id.startstopbtn) as Button }
+    private val mic = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            setProgress(intent.getIntExtra("level", 100) * 99)
+        }
+    }
+    private val link = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = ui.setTitleStatus()
+    }
+
+    protected fun onContentViewLoaded() {
+        findViewById<View>(R.id.singlebtn).setOnClickListener {
+            ui.startAprsService(ActivityUi.START_SERVICE_ONCE)
+            setupButtons(true)
+        }
+        startStop.setOnClickListener {
+            val running = AprsService.running
+            if (running) ui.stopAprsService() else ui.startAprsService(ActivityUi.START_SERVICE)
+            setupButtons(!running)
+        }
+        registerForContextMenu(listView)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ui.checkConfig()
+        ui.setTitleStatus()
+        setupButtons(AprsService.running)
+        ui.makeLaunchActivity(launchName)
+        registerReceiver(mic, IntentFilter(AprsService.MICLEVEL))
+        registerReceiver(link, IntentFilter().apply {
+            addAction(AprsService.SERVICE_STOPPED)
+            addAction(AprsService.LINK_OFF)
+            addAction(AprsService.LINK_ON)
+        })
+    }
+
+    override fun onPause() {
+        unregisterReceiver(mic)
+        unregisterReceiver(link)
+        super.onPause()
+    }
+
+    private fun setupButtons(running: Boolean) {
+        val shade = if (running) 0xffffc0c0.toInt() else 0xffc0ffc0.toInt()
+        startStop.background.setColorFilter(shade, PorterDuff.Mode.MULTIPLY)
+        startStop.setText(if (running) R.string.stoplog else R.string.startlog)
+    }
+
+    override fun onStopLoading() {
+        super.onStopLoading()
+        setupButtons(AprsService.running)
+    }
+}
+
+class LogActivity : MainListActivity("log", R.id.log) {
+    private val database by lazy { StorageDatabase.open(this) }
+    private val rows by lazy { PostListAdapter(this) }
+    private var resumed = false
+    private val loader = LocationReceiver2(object : LocationReceiver2.Loader<Cursor> {
+        override fun load(intent: Intent?) = database.getPosts("300").apply { count }
+        override fun finish(result: Cursor) {
+            if (!resumed || listView.hasTextFilter()) result.close() else rows.changeCursor(result)
+            if (resumed) onStopLoading()
+        }
+        override fun cancel(result: Cursor) = result.close()
+    })
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.main)
+        onContentViewLoaded()
+        onStartLoading()
+        rows.filterQueryProvider = database.getPostFilter("300")
+        listAdapter = rows
+        listView.isTextFilterEnabled = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        registerReceiver(loader, IntentFilter(AprsService.UPDATE))
+        loader.startTask(null)
+        listView.requestFocus()
+    }
+
+    override fun onPause() {
+        resumed = false
+        unregisterReceiver(loader)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        rows.changeCursor(null)
+        super.onDestroy()
+    }
+
+    override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
+        val cursor = list.getItemAtPosition(position) as Cursor
+        when (cursor.getInt(Post.COLUMN_TYPE)) {
+            Post.TYPE_POST, Post.TYPE_INCMG, Post.TYPE_DIGI, Post.TYPE_IG ->
+                ui.openDetails(cursor.getString(Post.COLUMN_MESSAGE).substringBefore('>'))
+        }
+    }
+}
+
+class HubActivity : MainListActivity("hub", R.id.hub) {
+    private val rows by lazy {
+        val call = prefs.getCallSsid()
+        StationListAdapter(this, prefs, call, call, StationListAdapter.NEIGHBORS)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.main)
+        onContentViewLoaded()
+        onStartLoading()
+        listAdapter = rows
+        listView.isTextFilterEnabled = true
+    }
+
+    override fun onDestroy() {
+        rows.onDestroy()
+        super.onDestroy()
+    }
+
+    override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
+        ui.openDetails((list.getItemAtPosition(position) as Cursor).getString(Station.COLUMN_CALL))
+    }
+}
+
+open class StationHelper(private val titleId: Int) : LoadingListActivity() {
+    protected val targetCall by lazy { intent.dataString.orEmpty() }
+
+    override fun onResume() {
+        super.onResume()
+        ui.setLongTitle(titleId, targetCall)
+    }
+
+    override fun onConfigurationChanged(configuration: Configuration) {
+        super.onConfigurationChanged(configuration)
+        ui.setLongTitle(titleId, targetCall)
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.context_call, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = ui.callAction(item.itemId, targetCall)
+}
+
+class StationActivity : StationHelper(R.string.app_sta) {
+    private val database by lazy { StorageDatabase.open(this) }
+    private val stations by lazy { StationListAdapter(this, prefs, prefs.getCallSsid(), targetCall, StationListAdapter.SSIDS) }
+    private val posts by lazy { PostListAdapter(this) }
+    private var closed = false
+    private val loader = LocationReceiver2(object : LocationReceiver2.Loader<Cursor> {
+        override fun load(intent: Intent?) = database.getStaPosts(targetCall, "300").apply { count }
+        override fun finish(result: Cursor) {
+            if (closed) result.close() else posts.changeCursor(result)
+        }
+        override fun cancel(result: Cursor) = result.close()
+    })
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.stationactivity)
+        listView.setOnCreateContextMenuListener(this)
+        onStartLoading()
+        listAdapter = stations
+        (findViewById(R.id.postlist) as ListView).adapter = posts
+        registerReceiver(loader, IntentFilter(AprsService.UPDATE))
+        loader.startTask(null)
+        for (id in listOf(R.id.map, R.id.qrzcom, R.id.aprsfi)) {
+            findViewById<View>(id).setOnClickListener { ui.callAction(it.id, targetCall) }
+        }
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.details).isVisible = false
+        menu.findItem(R.id.messagesclear).isVisible = false
+        return true
+    }
+
+    override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
+        val call = (list.getItemAtPosition(position) as Cursor).getString(Station.COLUMN_CALL)
+        if (targetCall == call) ui.trackOnMap(call)
+        else {
+            ui.openDetails(call)
+            finish()
+        }
+    }
+
+    override fun onDestroy() {
+        closed = true
+        unregisterReceiver(loader)
+        stations.onDestroy()
+        posts.changeCursor(null)
+        super.onDestroy()
+    }
+}
+
+class ConversationsActivity : LoadingListActivity(R.id.conversations) {
+    private val conversations by lazy { ConversationListAdapter(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.conversations)
+        registerForContextMenu(listView)
+        findViewById<View>(R.id.new_conversation).setOnClickListener { newConversation() }
+        onStartLoading()
+        listAdapter = conversations
+        listView.isTextFilterEnabled = true
+    }
+
+    override fun onDestroy() {
+        conversations.onDestroy()
+        super.onDestroy()
+    }
+
+    override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
+        ui.openMessaging((list.getItemAtPosition(position) as Cursor).getString(Message.COLUMN_CALL))
+    }
+
+    private fun newConversation() {
+        val view = layoutInflater.inflate(R.layout.new_message_view, null, false)
+        val call = view.findViewById(R.id.callsign) as EditText
+        val message = view.findViewById(R.id.message) as EditText
+        call.filters = arrayOf(InputFilter.AllCaps())
+        AlertDialog.Builder(this).setTitle(R.string.msg_send_new).setView(view)
+            .setPositiveButton(android.R.string.ok) { _, _ -> ui.openMessageSend(call.text.toString(), message.text.toString()) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+}
+
+@Suppress("DEPRECATION")
+class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
+    private val database by lazy { StorageDatabase.open(this) }
+    private val messages by lazy { MessageListAdapter(this, prefs, prefs.getCallSsid(), targetCall) }
+    private val input by lazy { findViewById(R.id.msginput) as EditText }
+    private val send by lazy { findViewById(R.id.msgsend) as Button }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.message_act)
+        listView.setOnCreateContextMenuListener(this)
+        onStartLoading()
+        listAdapter = messages
+        input.addTextChangedListener(this)
+        input.setOnKeyListener { _, key, event ->
+            if (key == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
+                sendMessage(input.text.toString())
+                true
+            } else false
+        }
+        send.setOnClickListener { sendMessage(input.text.toString()) }
+        intent.getStringExtra("message")?.let { sendMessage(it) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ServiceNotifier.cancelMessage(this, targetCall)
+    }
+
+    override fun onDestroy() {
+        messages.onDestroy()
+        super.onDestroy()
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.message).isVisible = false
+        return true
+    }
+
+    override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
+        val cursor = ui.cursor(info) ?: return
+        val incoming = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_INCOMING
+        menuInflater.inflate(R.menu.context_msg, menu)
+        menu.setGroupVisible(R.id.msg_menu_out, !incoming)
+        menu.setHeaderTitle(getString(if (incoming) R.string.msg_from else R.string.msg_to,
+            cursor.getString(Message.COLUMN_CALL)))
+    }
+
+    override fun onContextItemSelected(item: MenuItem): Boolean {
+        val cursor = ui.cursor(item.menuInfo) ?: return false
+        val type = cursor.getInt(Message.COLUMN_TYPE)
+        val id = cursor.getLong(0)
+        when (item.itemId) {
+            R.id.copy -> (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .setText(cursor.getString(Message.COLUMN_TEXT))
+            R.id.abort -> if (type == Message.TYPE_OUT_NEW) {
+                database.updateMessageType(id, Message.TYPE_OUT_ABORTED)
+                sendBroadcast(AprsService.MSG_PRIV_INTENT)
+            }
+            R.id.resend -> if (type != Message.TYPE_INCOMING) {
+                database.updateMessage(id, ContentValues().apply {
+                    put(Message.TYPE, Message.TYPE_OUT_NEW)
+                    put(Message.RETRYCNT, 0)
+                    put(Message.TS, System.currentTimeMillis())
+                })
+                sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun sendMessage(text: String) {
+        if (text.isEmpty()) return
+        input.text.clear()
+        database.addMessage(ContentValues().apply {
+            put(Message.TS, System.currentTimeMillis())
+            put(Message.RETRYCNT, 0)
+            put(Message.CALL, targetCall)
+            if (!prefs.getBoolean("p.msgidoff", false)) put(Message.MSGID, database.createMsgId(targetCall))
+            put(Message.TYPE, Message.TYPE_OUT_NEW)
+            put(Message.TEXT, text)
+        })
+        ui.sendMessageBroadcast(targetCall, text)
+        sendBroadcast(AprsService.MSG_PRIV_INTENT)
+        if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun afterTextChanged(text: Editable?) { send.isEnabled = !text.isNullOrEmpty() }
+    override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
+}
