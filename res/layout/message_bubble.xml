@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:paddingTop="5dp" android:paddingBottom="5dp">
+    <LinearLayout android:id="@+id/message_column"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView android:id="@id/listmessage" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:autoLink="none"
+            android:paddingLeft="14dp" android:paddingRight="14dp"
+            android:paddingTop="9dp" android:paddingBottom="9dp"
+            android:textSize="16sp" android:textColor="@android:color/white" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_marginTop="3dp" android:paddingLeft="4dp" android:paddingRight="4dp">
+            <TextView android:id="@id/listts" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#ABADB3" />
+            <TextView android:id="@+id/message_receipt" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginLeft="6dp"
+                android:contentDescription="@string/msg_acknowledged" android:text="✓"
+                android:textSize="14sp" android:textStyle="bold" android:textColor="#8ED2FF"
+                android:visibility="gone" />
+            <TextView android:id="@id/liststatus" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginLeft="8dp"
+                android:textSize="11sp" android:textColor="#ABADB3" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

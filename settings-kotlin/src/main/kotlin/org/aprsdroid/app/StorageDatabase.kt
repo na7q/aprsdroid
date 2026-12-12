@@ -134,6 +134,8 @@ class StorageDatabase(context: Context) :
         const val MSGID = "msgid"        // message id (up to 5 alphanumeric symbols)
         const val TYPE = "type"        // incoming / out-new / out-acked
         const val TEXT = "text"        // message text
+        const val UNREAD = "unread"
+        const val UNREAD_COUNT = "unread_count"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
             %s LONG, %s INT,
             %s TEXT, %s TEXT,
@@ -169,17 +171,23 @@ class StorageDatabase(context: Context) :
         db.execSQL(Position.TABLE_CREATE)
         db.execSQL(Message.TABLE_CREATE)
         createVersionFourIndexes(db)
+        addMessageUnreadColumn(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
-        if (from <= 1 && to <= 3) db.execSQL(Message.TABLE_CREATE)
-        if (from == 2 && to <= 3) db.execSQL("ALTER TABLE message RENAME TO messages")
-        if (from <= 2 && to <= 3) {
+        if (from <= 1 && to >= 3) db.execSQL(Message.TABLE_CREATE)
+        if (from == 2 && to >= 3) db.execSQL("ALTER TABLE message RENAME TO messages")
+        if (from <= 2 && to >= 3) {
             db.execSQL("DROP TABLE position")
             db.execSQL(Station.TABLE_CREATE)
             db.execSQL(Position.TABLE_CREATE)
         }
-        if (to <= 4) createVersionFourIndexes(db)
+        if (from < 4 && to >= 4) createVersionFourIndexes(db)
+        if (from < 5 && to >= 5) addMessageUnreadColumn(db)
+    }
+
+    private fun addMessageUnreadColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE ${Message.TABLE} ADD COLUMN ${Message.UNREAD} INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun createVersionFourIndexes(db: SQLiteDatabase) {
@@ -254,6 +262,7 @@ class StorageDatabase(context: Context) :
             put(Message.CALL, sourceCall)
             put(Message.MSGID, message.messageNumber)
             put(Message.TYPE, Message.TYPE_INCOMING)
+            put(Message.UNREAD, 1)
             put(Message.TEXT, message.messageBody)
         })
         return true
@@ -345,7 +354,11 @@ class StorageDatabase(context: Context) :
 
     fun getMessages(call: String): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ?", arrayOf(call),
-            null, null, null, null)
+            null, null, "_id ASC", null)
+
+    fun markMessagesRead(call: String, throughId: Long): Int =
+        writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.UNREAD, 0) },
+            "call = ? AND _id <= ? AND unread = 1", arrayOf(call, throughId.toString()))
 
     fun getPendingMessages(retries: Int): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS, "type = 2 and retrycnt <= ?",
@@ -378,12 +391,13 @@ class StorageDatabase(context: Context) :
     }
 
     fun getConversations(): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS,
-            "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)", null, "call", null, "_id DESC")
+        readableDatabase.query(Message.TABLE, Message.COLUMNS +
+            "(SELECT COUNT(*) FROM messages AS pending WHERE pending.call = messages.call AND pending.unread = 1) AS ${Message.UNREAD_COUNT}",
+            "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)", null, null, null, "_id DESC")
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"
         private const val TABLE_INDEX = "CREATE INDEX idx_%1\$s_%2\$s ON %1\$s (%2\$s)"

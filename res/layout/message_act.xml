@@ -1,39 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-android:id="@+id/message_act"
-android:layout_width="fill_parent"
-android:layout_height="fill_parent"
-android:orientation="vertical"
-xmlns:android="http://schemas.android.com/apk/res/android"
->
-<ListView
-	android:id="@android:id/list"
-	android:layout_width="fill_parent"
-	android:layout_height="fill_parent"
-	android:layout_weight="1"
-	android:descendantFocusability="blocksDescendants"
-	android:stackFromBottom="true"
-	android:transcriptMode="alwaysScroll"
-	/>
-<LinearLayout
-android:id="@+id/buttonlayout"
-android:layout_width="fill_parent"
-android:layout_height="wrap_content"
-android:orientation="horizontal">
-<EditText android:id="@+id/msginput"
-	android:layout_width="fill_parent"
-	android:layout_height="wrap_content"
-	android:singleLine="true"
-	android:maxLength="67"
-	android:layout_weight="1"
-	android:inputType="textShortMessage|textCapSentences|textAutoCorrect"
-	/>
-<Button android:id="@+id/msgsend"
-	android:layout_width="60sp"
-	android:layout_height="wrap_content"
-	android:text="@android:string/ok"
-	android:enabled="false"
-	/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/message_act" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@android:color/black">
+    <ListView android:id="@android:id/list"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:descendantFocusability="blocksDescendants" android:divider="@null"
+        android:paddingTop="8dp" android:paddingBottom="8dp" android:clipToPadding="false"
+        android:stackFromBottom="true" android:transcriptMode="normal" />
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+        android:background="#28292D" />
+    <LinearLayout android:id="@+id/buttonlayout" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingBottom="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <EditText android:id="@+id/msginput" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:hint="@string/msg_message_text" android:singleLine="true" android:maxLength="@integer/aprs_message_limit"
+                android:imeOptions="actionSend"
+                android:inputType="textShortMessage|textCapSentences|textAutoCorrect" />
+            <ImageButton android:id="@+id/msgsend" android:layout_width="48dp"
+                android:layout_height="48dp" android:padding="12dp"
+                android:background="?android:attr/selectableItemBackground"
+                android:src="@drawable/message_send_plane" android:scaleType="fitCenter"
+                android:contentDescription="@string/msg_send_action" android:enabled="false" />
+        </LinearLayout>
+        <TextView android:id="@+id/message_count" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="right"
+            android:textColor="?android:attr/textColorSecondary" android:textSize="12sp" />
+    </LinearLayout>
 </LinearLayout>
-</LinearLayout>
-

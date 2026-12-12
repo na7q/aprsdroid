@@ -614,4 +614,17 @@
 <string name="p_ptt_tail_summary">Extends PTT to ensure full packet TX</string>
 <string name="p_ptt_tail_entry">Enter the tail time [ms]</string>
 
+    <string name="msg_new_conversation">New message</string>
+    <string name="msg_send_action">Send</string>
+    <string name="msg_character_count">%1$d / %2$d</string>
+    <string name="msg_queued">Queued</string>
+    <string name="msg_waiting_ack">Awaiting acknowledgment · %1$d/%2$d</string>
+    <string name="msg_acknowledged">Acknowledged</string>
+    <string name="msg_rejected">Rejected</string>
+    <string name="msg_stopped">Stopped</string>
+    <string name="msg_sent">Sent</string>
+    <plurals name="msg_unread_count">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
 </resources>

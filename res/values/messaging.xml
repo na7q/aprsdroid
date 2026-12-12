@@ -1,0 +1,3 @@
+<resources>
+    <integer name="aprs_message_limit">67</integer>
+</resources>

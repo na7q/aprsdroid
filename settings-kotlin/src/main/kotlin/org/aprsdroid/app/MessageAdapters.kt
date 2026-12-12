@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.Cursor
+import android.graphics.Typeface
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.SimpleCursorAdapter
 import android.widget.TextView
 import org.aprsdroid.app.StorageDatabase.Message
@@ -42,13 +45,6 @@ abstract class MessageCursorAdapter(
         owner.unregisterReceiver(receiver)
         changeCursor(null)
     }
-
-    protected fun color(type: Int): Int = COLORS[type]
-
-    private companion object {
-        val COLORS = intArrayOf(0, 0xff8080b0.toInt(), 0xff80a080.toInt(), 0xff30b030.toInt(),
-            0xffb03030.toInt(), 0xffa08080.toInt())
-    }
 }
 
 class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, R.layout.conversationview,
@@ -61,18 +57,26 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
     override fun load(intent: Intent?): Cursor = database.getConversations().apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
-        val type = cursor.getInt(Message.COLUMN_TYPE)
         val timestamp = cursor.getLong(Message.COLUMN_TS)
-        (view.findViewById(R.id.message) as TextView).setTextColor(color(type))
         (view.findViewById(R.id.ts) as TextView).text = DateUtils.getRelativeTimeSpanString(context, timestamp)
         super.bindView(view, context, cursor)
+        val unread = cursor.getInt(cursor.getColumnIndexOrThrow(Message.UNREAD_COUNT))
+        val weight = if (unread > 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        view.findViewById<TextView>(R.id.call).typeface = weight
+        view.findViewById<TextView>(R.id.message).typeface = weight
+        val badge = view.findViewById<TextView>(R.id.conversation_unread)
+        badge.visibility = if (unread > 0) View.VISIBLE else View.GONE
+        if (unread > 0) {
+            badge.text = String.format(java.util.Locale.getDefault(), "%d", unread)
+            badge.contentDescription = context.resources.getQuantityString(R.plurals.msg_unread_count, unread, unread)
+        }
     }
 }
 
-class MessageListAdapter(context: Context, private val prefs: PrefsWrapper,
-                         private val myCall: String, private val targetCall: String) :
-    MessageCursorAdapter(context, R.layout.listitem, arrayOf("TSS", Message.CALL, Message.TEXT),
-        intArrayOf(R.id.listts, R.id.liststatus, R.id.listmessage)) {
+class MessageListAdapter(private val context: Context, private val prefs: PrefsWrapper,
+                         private val targetCall: String) :
+    MessageCursorAdapter(context, R.layout.message_bubble, arrayOf(Message.TEXT),
+        intArrayOf(R.id.listmessage)) {
 
     private val retries by lazy { prefs.getStringInt("p.messaging", 7) }
 
@@ -80,22 +84,65 @@ class MessageListAdapter(context: Context, private val prefs: PrefsWrapper,
         startLoading()
     }
 
+    private var threadVisible = false
+
+    fun setThreadVisible(visible: Boolean) {
+        threadVisible = visible
+        if (visible) markLoadedMessagesRead()
+    }
+
+    override fun finish(result: Cursor) {
+        super.finish(result)
+        if (threadVisible) markLoadedMessagesRead()
+    }
+
+    private fun markLoadedMessagesRead() {
+        val loaded = cursor ?: return
+        val previousPosition = loaded.position
+        if (!loaded.moveToLast()) return
+        val throughId = loaded.getLong(0)
+        loaded.moveToPosition(previousPosition)
+        if (database.markMessagesRead(targetCall, throughId) > 0) {
+            context.sendBroadcast(AprsService.MSG_PRIV_INTENT)
+        }
+    }
+
     override fun load(intent: Intent?): Cursor = database.getMessages(targetCall).apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
         val type = cursor.getInt(Message.COLUMN_TYPE)
         val attempts = cursor.getInt(Message.COLUMN_RETRYCNT)
-        val status = view.findViewById(R.id.liststatus) as TextView
-        (view.findViewById(R.id.listmessage) as TextView).setTextColor(color(type))
-        status.setTextColor(color(type))
+        val incoming = type == Message.TYPE_INCOMING
+        val row = view as LinearLayout
+        val inset = (12 * context.resources.displayMetrics.density).toInt()
+        val gutter = inset * 5
+        row.gravity = if (incoming) Gravity.LEFT else Gravity.RIGHT
+        row.setPadding(if (incoming) inset else gutter, row.paddingTop,
+            if (incoming) gutter else inset, row.paddingBottom)
+        row.findViewById<LinearLayout>(R.id.message_column).gravity =
+            if (incoming) Gravity.LEFT else Gravity.RIGHT
+        row.findViewById<View>(R.id.listmessage)
+            .setBackgroundResource(if (incoming) R.drawable.message_incoming else R.drawable.message_outgoing)
+
         super.bindView(view, context, cursor)
+        val timestamp = cursor.getLong(Message.COLUMN_TS)
+        val timeFormat = DateUtils.FORMAT_SHOW_TIME or
+            (if (DateUtils.isToday(timestamp)) 0 else DateUtils.FORMAT_SHOW_DATE)
+        view.findViewById<TextView>(R.id.listts).text = DateUtils.formatDateTime(context, timestamp, timeFormat)
+
+        val acknowledged = type == Message.TYPE_OUT_ACKED &&
+            !cursor.getString(Message.COLUMN_MSGID).isNullOrEmpty()
+        view.findViewById<View>(R.id.message_receipt).visibility =
+            if (acknowledged) View.VISIBLE else View.GONE
+        val status = view.findViewById<TextView>(R.id.liststatus)
         status.text = when (type) {
-            Message.TYPE_INCOMING -> targetCall
-            Message.TYPE_OUT_NEW -> "$myCall $attempts/$retries"
-            Message.TYPE_OUT_ACKED -> myCall
-            Message.TYPE_OUT_REJECTED -> "$myCall ${context.getString(R.string.msg_type_rejected)}"
-            Message.TYPE_OUT_ABORTED -> "$myCall ${context.getString(R.string.msg_type_aborted)}"
-            else -> myCall
+            Message.TYPE_OUT_NEW -> if (attempts == 0) context.getString(R.string.msg_queued)
+                else context.getString(R.string.msg_waiting_ack, attempts, retries)
+            Message.TYPE_OUT_ACKED -> if (acknowledged) "" else context.getString(R.string.msg_sent)
+            Message.TYPE_OUT_REJECTED -> context.getString(R.string.msg_rejected)
+            Message.TYPE_OUT_ABORTED -> context.getString(R.string.msg_stopped)
+            else -> ""
         }
+        status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
     }
 }

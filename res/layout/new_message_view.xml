@@ -30,7 +30,7 @@
 			android:layout_marginBottom="5sp"
 			android:layout_marginRight="10sp"
 			android:singleLine="true"
-			android:maxLength="67"
+			android:maxLength="@integer/aprs_message_limit"
 			android:inputType="textShortMessage|textCapSentences|textAutoCorrect"
 			android:hint="@string/msg_message_text"
 			/>

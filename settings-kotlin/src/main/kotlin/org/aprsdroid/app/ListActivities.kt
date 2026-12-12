@@ -21,6 +21,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.Window
+import android.view.inputmethod.EditorInfo
+import android.widget.TextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ListView
@@ -287,6 +289,11 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         listView.isTextFilterEnabled = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        conversations.reload()
+    }
+
     override fun onDestroy() {
         conversations.onDestroy()
         super.onDestroy()
@@ -310,9 +317,10 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 @Suppress("DEPRECATION")
 class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val database by lazy { StorageDatabase.open(this) }
-    private val messages by lazy { MessageListAdapter(this, prefs, prefs.getCallSsid(), targetCall) }
+    private val messages by lazy { MessageListAdapter(this, prefs, targetCall) }
     private val input by lazy { findViewById(R.id.msginput) as EditText }
-    private val send by lazy { findViewById(R.id.msgsend) as Button }
+    private val send by lazy { findViewById<View>(R.id.msgsend) }
+    private val count by lazy { findViewById(R.id.message_count) as TextView }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -321,6 +329,13 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         onStartLoading()
         listAdapter = messages
         input.addTextChangedListener(this)
+        afterTextChanged(input.text)
+        input.setOnEditorActionListener { _, action, event ->
+            if (action == EditorInfo.IME_ACTION_SEND && event == null) {
+                sendMessage(input.text.toString())
+                true
+            } else false
+        }
         input.setOnKeyListener { _, key, event ->
             if (key == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
                 sendMessage(input.text.toString())
@@ -328,12 +343,18 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             } else false
         }
         send.setOnClickListener { sendMessage(input.text.toString()) }
-        intent.getStringExtra("message")?.let { sendMessage(it) }
+        if (savedInstanceState == null) intent.getStringExtra("message")?.let { sendMessage(it) }
     }
 
     override fun onResume() {
         super.onResume()
         ServiceNotifier.cancelMessage(this, targetCall)
+        messages.setThreadVisible(true)
+    }
+
+    override fun onPause() {
+        messages.setThreadVisible(false)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -351,6 +372,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         val incoming = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_INCOMING
         menuInflater.inflate(R.menu.context_msg, menu)
         menu.setGroupVisible(R.id.msg_menu_out, !incoming)
+        menu.findItem(R.id.abort).isVisible = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_OUT_NEW
         menu.setHeaderTitle(getString(if (incoming) R.string.msg_from else R.string.msg_to,
             cursor.getString(Message.COLUMN_CALL)))
     }
@@ -395,7 +417,12 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
     }
 
-    override fun afterTextChanged(text: Editable?) { send.isEnabled = !text.isNullOrEmpty() }
+    override fun afterTextChanged(text: Editable?) {
+        send.isEnabled = !text.isNullOrEmpty()
+        send.alpha = if (send.isEnabled) 1f else 0.38f
+        count.text = getString(R.string.msg_character_count, text?.length ?: 0,
+            resources.getInteger(R.integer.aprs_message_limit))
+    }
     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
     override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
 }
