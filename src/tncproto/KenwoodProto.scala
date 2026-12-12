@@ -8,7 +8,7 @@ import _root_.java.io.{BufferedReader, InputStream, InputStreamReader, OutputStr
 
 import _root_.net.ab0oo.aprs.parser._
 
-class KenwoodProto(service : AprsService, is : InputStream, os : OutputStream) extends TncProto(is, null) {
+class KenwoodProto(service : AprsService, is : InputStream, os : OutputStream) extends TncProto(null) {
 	val TAG = "APRSdroid.KenwoodProto"
 	val br = new BufferedReader(new InputStreamReader(is))
 	val sinkhole = new LocationSinkhole()

@@ -14,7 +14,7 @@ trait MapLoaderBase extends MapMenuHelper {
     menu_id = R.id.map
 
     lazy val db = StorageDatabase.open(this)
-    lazy val locReceiver = new LocationReceiver2[ArrayList[Station]](load_stations,
+    lazy val locReceiver = LocationReceiverFactory[ArrayList[Station]](load_stations,
         load_finished, null)
 
     override def onDestroy(): Unit = {

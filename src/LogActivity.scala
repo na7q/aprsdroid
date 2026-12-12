@@ -24,7 +24,7 @@ class LogActivity extends MainListActivity("log", R.id.log) {
 
 	lazy val postlist = getListView()
 
-	lazy val locReceiver = new LocationReceiver2[Cursor](load_cursor, replace_cursor, cancel_cursor)
+	lazy val locReceiver = LocationReceiverFactory[Cursor](load_cursor, replace_cursor, cancel_cursor)
 	lazy val la = new PostListAdapter(this)
 
 	override def onCreate(savedInstanceState: Bundle) {

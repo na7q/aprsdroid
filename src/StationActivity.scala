@@ -18,7 +18,7 @@ class StationActivity extends StationHelper(R.string.app_sta)
 	lazy val mycall = prefs.getCallSsid()
 	lazy val pla = new StationListAdapter(this, prefs, mycall, targetcall, StationListAdapter.SSIDS)
 	lazy val la = new PostListAdapter(this)
-	lazy val locReceiver = new LocationReceiver2[Cursor](load_cursor, replace_cursor, cancel_cursor)
+	lazy val locReceiver = LocationReceiverFactory[Cursor](load_cursor, replace_cursor, cancel_cursor)
 
 	override def onCreate(savedInstanceState: Bundle) {
 		super.onCreate(savedInstanceState)

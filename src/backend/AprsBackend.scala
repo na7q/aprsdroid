@@ -143,21 +143,51 @@ object AprsBackend {
 		val link : String
 	) {}
 
+	private def aprsIsProtocol(service: AprsService, input: InputStream, output: OutputStream): TncProto = {
+		val protocol = new Tnc2Proto(input, output)
+		val login = service.prefs.getLoginString() + service.prefs.getFilterString(service)
+		service.postAddPost(StorageDatabase.Post.TYPE_TX, R.string.p_conn_aprsis, login)
+		protocol.getWriter().println(login)
+		protocol
+	}
+
+	private def kissProtocol(service: AprsService, input: InputStream, output: OutputStream): TncProto = {
+		val protocol = new KissProto(input, output)
+		val prefs = service.prefs
+		val initialCommands = java.net.URLDecoder.decode(prefs.getString("kiss.init", ""), "UTF-8")
+		val delay = prefs.getStringInt("kiss.delay", 300)
+		if (initialCommands.nonEmpty) {
+			for (line <- initialCommands.split("\n")) {
+				service.postAddPost(StorageDatabase.Post.TYPE_TX, R.string.p_tnc_init, line)
+				output.write(line.getBytes())
+				output.write('\r')
+				output.write('\n')
+				Thread.sleep(delay)
+			}
+		}
+		val backend = prefs.getBackendName()
+		if (prefs.getBoolean("freq_control", false) && backend.contains("Bluetooth"))
+			protocol.writeFrequency(prefs.getStringFloat("frequency_control_value", 144.390f))
+		if (prefs.getCallsign().length() > 6)
+			throw new IllegalArgumentException(service.getString(R.string.e_toolong_callsign))
+		protocol
+	}
+
 	val proto_collection = Map(
 		"aprsis" -> new ProtoInfo(
-			(s, is, os) => new AprsIsProto(s, is, os),
+			aprsIsProtocol,
 			R.xml.proto_aprsis, "aprsis"),
 		"afsk" -> new ProtoInfo(
-			(s, is, os) => new AfskProto(s, is, os),
+			(s, is, os) => new AfskProto(os),
 			R.xml.proto_afsk, "afsk"),
 		"afsk300" -> new ProtoInfo(
-			(s, is, os) => new AfskProto(s, is, os),
+			(s, is, os) => new AfskProto(os),
 			R.xml.proto_afsk300, "afsk300.ptt"),
 		"varahf" -> new ProtoInfo(
-			(s, is, os) => new AfskProto(s, is, os),
+			(s, is, os) => new AfskProto(os),
 			R.xml.proto_varahf, "varahf.ptt"),
 		"kiss" -> new ProtoInfo(
-			(s, is, os) => new KissProto(s, is, os),
+			kissProtocol,
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.xml.proto_kiss_ble else R.xml.proto_kiss, "link"),
 		"tnc2" -> new ProtoInfo(
 			(s, is, os) => new Tnc2Proto(is, os),

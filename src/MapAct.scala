@@ -40,7 +40,7 @@ class MapAct extends MapActivity with MapMenuHelper {
 	lazy val db = StorageDatabase.open(this)
 	lazy val staoverlay = new StationOverlay(allicons, this, db)
 	lazy val loading = findViewById(R.id.loading).asInstanceOf[View]
-	lazy val locReceiver = new LocationReceiver2[ArrayList[OSMStation]](staoverlay.load_stations,
+	lazy val locReceiver = LocationReceiverFactory[ArrayList[OSMStation]](staoverlay.load_stations,
 			staoverlay.replace_stations, staoverlay.cancel_stations)
 
 	// Function to apply hardware acceleration based on user preference
@@ -543,7 +543,9 @@ class StationOverlay(icons : Drawable, context : MapAct, db : StorageDatabase) e
 
 	def replace_stations(s : ArrayList[OSMStation]) {
 		stations = s
-		Benchmark("populate") { populate() }
+		Benchmark.measure("populate", new Runnable {
+			override def run(): Unit = populate()
+		})
 		context.onPostLoad()
 	}
 	def cancel_stations(s : ArrayList[OSMStation]) {

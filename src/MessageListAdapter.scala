@@ -29,7 +29,7 @@ class MessageListAdapter(context : Context, prefs : PrefsWrapper,
 
 	reload()
 
-	lazy val locReceiver = new LocationReceiver2(load_cursor,
+	lazy val locReceiver = LocationReceiverFactory(load_cursor,
 		replace_cursor, cancel_cursor)
 
 	context.registerReceiver(locReceiver, new IntentFilter(AprsService.MESSAGE))
