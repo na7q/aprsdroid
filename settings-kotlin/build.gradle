@@ -3,6 +3,7 @@ apply plugin: 'kotlin-android'
 
 android {
     compileSdkVersion 33
+    useLibrary 'org.apache.http.legacy'
     buildToolsVersion '33.0.2'
 
     sourceSets.main.res.srcDirs = [rootProject.file('res')]

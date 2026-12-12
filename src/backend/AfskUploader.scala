@@ -11,7 +11,7 @@ import com.nogy.afu.soundmodem.{Message, APRSFrame, AfskEncoder}
 import com.jazzido.PacketDroid.PacketCallback
 import sivantoledo.ax25.PacketHandler
 
-class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBackend(prefs)
+class AfskUploader(service : AprsService, prefs : PrefsWrapper) extends PacketBackend
 		with PacketHandler with PacketCallback {
 	val TAG = "APRSdroid.Afsk"
 	// frame prefix: bytes = milliseconds * baudrate / 8 / 1000

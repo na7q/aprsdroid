@@ -45,7 +45,7 @@ class Afsk300Uploader(service: AprsService, prefs: PrefsWrapper, digiRig: Boolea
 }
 
 abstract class VoxAudioUploader(service: AprsService, prefs: PrefsWrapper, name: String, digiRig: Boolean)
-		extends AprsBackend(prefs) {
+		extends PacketBackend {
 	protected def openModem(): VoxPacketModem
 	private val tag = "APRSdroid.VoxAudio"
 	private val rate = 48000

@@ -13,7 +13,7 @@ import _root_.net.ab0oo.aprs.parser.APRSPacket
 
 import scala.collection.JavaConversions._ // for enumeration of keystore aliases
 
-class TcpUploader(service : AprsService, prefs : PrefsWrapper) extends AprsBackend(prefs) {
+class TcpUploader(service : AprsService, prefs : PrefsWrapper) extends PacketBackend {
 	val TAG = "APRSdroid.TcpUploader"
 	val hostport = prefs.getString("tcp.server", "euro.aprs2.net")
 	val so_timeout = prefs.getStringInt("tcp.sotimeout", 120)

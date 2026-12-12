@@ -17,7 +17,7 @@ import net.ab0oo.aprs.parser._
 
 import com.felhr.usbserial._
 
-class UsbTnc(service : AprsService, prefs : PrefsWrapper) extends AprsBackend(prefs) {
+class UsbTnc(service : AprsService, prefs : PrefsWrapper) extends PacketBackend {
 	val TAG = "APRSdroid.Usb"
 
 	val USB_PERM_ACTION = "org.aprsdroid.app.UsbTnc.PERM"

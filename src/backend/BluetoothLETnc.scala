@@ -16,7 +16,7 @@ import java.util.concurrent.Semaphore
 
 
 // This requires API level 21 at a minimum, API level 23 to work with dual-mode devices.
-class BluetoothLETnc(service : AprsService, prefs : PrefsWrapper) extends AprsBackend(prefs) {
+class BluetoothLETnc(service : AprsService, prefs : PrefsWrapper) extends PacketBackend {
 	private val TAG = "APRSdroid.BluetoothLE"
 	
 	val RECONNECT = prefs.getStringInt("bt.reconnect", 30)

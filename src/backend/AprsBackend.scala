@@ -29,7 +29,7 @@ object AprsBackend {
 
 	// "struct" for APRS backend information
 	class BackendInfo(
-		val create : (AprsService, PrefsWrapper) => AprsBackend,
+		val create : (AprsService, PrefsWrapper) => PacketBackend,
 		val prefxml : Int,
 		val permissions : Set[String],
 		val duplex : Int,
@@ -229,7 +229,7 @@ object AprsBackend {
 		perms.toSet
 	}
 
-	def instanciateUploader(service : AprsService, prefs : PrefsWrapper) : AprsBackend = {
+	def instanciateUploader(service : AprsService, prefs : PrefsWrapper) : PacketBackend = {
 		defaultBackendInfo(prefs).create(service, prefs)
 	}
 	def instanciateProto(service : AprsService, is : InputStream, os : OutputStream) : TncProto = {
@@ -242,16 +242,4 @@ object AprsBackend {
 		defaultBackendInfo(prefs).prefxml
 	}
 
-}
-
-abstract class AprsBackend(prefs : PrefsWrapper) {
-	val login = prefs.getLoginString()
-
-	// returns true if successfully started.
-	// when returning false, AprsService.postPosterStarted() must be called
-	def start() : Boolean
-
-	def update(packet : APRSPacket) : String
-
-	def stop()
 }

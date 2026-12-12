@@ -102,7 +102,7 @@ class AprsService extends Service {
 	lazy val digipeaterService = new DigipeaterService(prefs, TAG, sendDigipeatedPacket)
 	lazy val igateService = new IgateService(this, prefs)
 
-	var poster : AprsBackend = null
+	var poster : PacketBackend = null
 
 	var singleShot = false
 
