@@ -5,8 +5,11 @@ android {
     compileSdkVersion 33
     buildToolsVersion '33.0.2'
 
+    sourceSets.main.res.srcDirs = [rootProject.file('res')]
+
     defaultConfig {
         minSdkVersion 14
+        resValue 'string', 'build_version', rootProject.build_version
     }
 }
 

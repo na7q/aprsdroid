@@ -1,5 +1,7 @@
 package org.aprsdroid.app
 
+import org.aprsdroid.app.settings.R
+
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.preference.CheckBoxPreference
@@ -7,7 +9,7 @@ import android.preference.ListPreference
 import android.util.Log
 
 @Suppress("DEPRECATION")
-class CompressedPrefs : XmlPreferenceActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
+class CompressedPrefs : XmlPreferenceActivity(R.xml.compressed), SharedPreferences.OnSharedPreferenceChangeListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferenceScreen.sharedPreferences.registerOnSharedPreferenceChangeListener(this)

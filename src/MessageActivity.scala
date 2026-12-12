@@ -46,7 +46,7 @@ class MessageActivity extends StationHelper(R.string.app_messages)
 
 	override def onResume() {
 		super.onResume()
-		ServiceNotifier.instance.cancelMessage(this, targetcall)
+		ServiceNotifier.cancelMessage(this, targetcall)
 	}
 
 	override def onDestroy() {

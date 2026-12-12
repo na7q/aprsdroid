@@ -1,0 +1,411 @@
+package org.aprsdroid.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.preference.PreferenceManager
+import android.util.Log
+import android.widget.FilterQueryProvider
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import net.ab0oo.aprs.parser.APRSPacket
+import net.ab0oo.aprs.parser.CourseAndSpeedExtension
+import net.ab0oo.aprs.parser.MessagePacket
+import net.ab0oo.aprs.parser.Position as AprsPosition
+
+@Suppress("DEPRECATION")
+class StorageDatabase(context: Context) :
+    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+
+    private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(context) }
+    private var trimCounter = 0
+
+    object Post {
+        const val TABLE = "posts"
+        const val _ID = "_id"
+        const val TS = "ts"
+        const val TYPE = "type"
+        const val STATUS = "status"
+        const val MESSAGE = "message"
+        val TABLE_CREATE = "CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT, %s LONG, %s INTEGER, %s TEXT, %s TEXT)"
+                    .format(TABLE, _ID, TS, TYPE, STATUS, MESSAGE)
+        val COLUMNS = arrayOf(_ID, TS, TSS_COL, TYPE, STATUS, MESSAGE)
+
+        const val TYPE_POST    = 0
+        const val TYPE_INFO    = 1
+        const val TYPE_ERROR    = 2
+        const val TYPE_INCMG    = 3
+        const val TYPE_TX    = 4
+        const val TYPE_DIGI = 5
+        const val TYPE_IG = 6
+
+        const val COLUMN_TS        = 1
+        const val COLUMN_TSS        = 2
+        const val COLUMN_TYPE        = 3
+        const val COLUMN_MESSAGE    = 5
+
+
+    }
+
+    object Station {
+        const val TABLE = "stations"
+        const val _ID = "_id"
+        const val TS = "ts"
+        const val CALL = "call"
+        const val LAT = "lat"
+        const val LON = "lon"
+        const val SPEED = "speed"
+        const val COURSE = "course"
+        const val ALT = "alt"
+        const val SYMBOL = "symbol"
+        const val COMMENT = "comment"
+        const val ORIGIN = "origin"    // originator call for object/item
+        const val QRG = "qrg"        // voice frequency
+        const val FLAGS = "flags"    // bitmask for attributes like "messaging capable"
+        val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT, %s LONG,
+            %s TEXT UNIQUE, %s INTEGER, %s INTEGER,
+            %s INTEGER, %s INTEGER, %s INTEGER,
+            %s TEXT, %s TEXT, %s TEXT, %s TEXT, %s INTEGER)"""
+            .format(TABLE, _ID, TS,
+                CALL, LAT, LON,
+                SPEED, COURSE, ALT,
+                SYMBOL, COMMENT, ORIGIN, QRG, FLAGS)
+        val TABLE_DROP = "DROP TABLE %s".format(TABLE)
+        val COLUMNS = arrayOf(_ID, TS, CALL, LAT, LON, SYMBOL, COMMENT, SPEED, COURSE, ALT, ORIGIN, QRG)
+        val COL_DIST = "((lat - %d)*(lat - %d) + (lon - %d)*(lon - %d)*%d/100) as dist"
+
+        const val COLUMN_TS        = 1
+        const val COLUMN_CALL        = 2
+        const val COLUMN_LAT        = 3
+        const val COLUMN_LON        = 4
+        const val COLUMN_SYMBOL    = 5
+        const val COLUMN_COMMENT    = 6
+        const val COLUMN_SPEED    = 7
+        const val COLUMN_COURSE    = 8
+        const val COLUMN_ALT        = 9
+        const val COLUMN_ORIGIN    = 10
+        const val COLUMN_QRG        = 11
+        const val COLUMN_FLAGS    = 12
+
+        val COLUMNS_MAP = arrayOf(_ID, CALL, LAT, LON, SYMBOL, ORIGIN, QRG, COMMENT, SPEED, COURSE)
+        const val COLUMN_MAP_CALL    = 1
+        const val COLUMN_MAP_LAT    = 2
+        const val COLUMN_MAP_LON    = 3
+        const val COLUMN_MAP_SYMBOL    = 4
+        const val COLUMN_MAP_ORIGIN    = 5
+        const val COLUMN_MAP_QRG    = 6
+        const val COLUMN_MAP_COMMENT    = 7
+        const val COLUMN_MAP_SPEED    = 8
+        const val COLUMN_MAP_CSE    = 9
+
+        // binary flags used for symbol coloring
+        const val FLAG_MSGCAPABLE    = 1
+        const val FLAG_OBJECT        = 2
+        const val FLAG_MOVING        = 4
+    }
+
+    object Position {
+        const val TABLE = "positions"
+        const val _ID = "_id"
+        const val TS = "ts"
+        const val CALL = "call"
+        const val LAT = "lat"
+        const val LON = "lon"
+        val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT, %s LONG,
+            %s TEXT, %s INTEGER, %s INTEGER)"""
+            .format(TABLE, _ID, TS,
+                CALL, LAT, LON)
+        val COLUMNS = arrayOf(_ID, TS, CALL, LAT, LON)
+        const val COLUMN_TS        = 1
+        const val COLUMN_CALL        = 2
+        const val COLUMN_LAT        = 3
+        const val COLUMN_LON        = 4
+    }
+
+    object Message {
+        const val TABLE = "messages"
+        const val _ID = "_id"
+        const val TS = "ts"            // timestamp of RX or first TX
+        const val RETRYCNT = "retrycnt"    // attemp number for sending msg
+        const val CALL = "call"        // callsign of comms partner
+        const val MSGID = "msgid"        // message id (up to 5 alphanumeric symbols)
+        const val TYPE = "type"        // incoming / out-new / out-acked
+        const val TEXT = "text"        // message text
+        val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
+            %s LONG, %s INT,
+            %s TEXT, %s TEXT,
+            %s INTEGER, %s TEXT)"""
+            .format(TABLE, _ID, TS, RETRYCNT,
+                CALL, MSGID,
+                TYPE, TEXT)
+        val COLUMNS = arrayOf(_ID, TS, TSS_COL, RETRYCNT, CALL, MSGID, TYPE, TEXT)
+        const val COLUMN_TS        = 1
+        const val COLUMN_TTS        = 2
+        const val COLUMN_RETRYCNT    = 3
+        const val COLUMN_CALL        = 4
+        const val COLUMN_MSGID    = 5
+        const val COLUMN_TYPE        = 6
+        const val COLUMN_TEXT        = 7
+
+
+        const val TYPE_INCOMING    = 1
+        const val TYPE_OUT_NEW    = 2
+        const val TYPE_OUT_ACKED    = 3
+        const val TYPE_OUT_REJECTED    = 4
+        const val TYPE_OUT_ABORTED    = 5
+
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        Log.d(TAG, "onCreate(): creating new database $DB_NAME")
+        db.execSQL(Post.TABLE_CREATE)
+        db.execSQL(Station.TABLE_CREATE)
+        for (column in listOf(Station.LAT, Station.LON)) {
+            db.execSQL(TABLE_INDEX.format(Station.TABLE, column))
+        }
+        db.execSQL(Position.TABLE_CREATE)
+        db.execSQL(Message.TABLE_CREATE)
+        createVersionFourIndexes(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+        if (from <= 1 && to <= 3) db.execSQL(Message.TABLE_CREATE)
+        if (from == 2 && to <= 3) db.execSQL("ALTER TABLE message RENAME TO messages")
+        if (from <= 2 && to <= 3) {
+            db.execSQL("DROP TABLE position")
+            db.execSQL(Station.TABLE_CREATE)
+            db.execSQL(Position.TABLE_CREATE)
+        }
+        if (to <= 4) createVersionFourIndexes(db)
+    }
+
+    private fun createVersionFourIndexes(db: SQLiteDatabase) {
+        for (table in listOf(Position.TABLE, Station.TABLE)) {
+            db.execSQL(TABLE_INDEX.format(table, "ts"))
+        }
+        for (column in listOf(Message.CALL, Message.TYPE)) {
+            db.execSQL(TABLE_INDEX.format(Message.TABLE, column))
+        }
+    }
+
+    fun trimPosts(ts: Long) = Benchmark.measure("trimPosts", Runnable {
+        writableDatabase.execSQL("DELETE FROM posts WHERE ts < ?", arrayOf(ts))
+        writableDatabase.execSQL("DELETE FROM positions WHERE ts < ?", arrayOf(ts))
+        if (ts == Long.MAX_VALUE) {
+            writableDatabase.execSQL("DELETE FROM stations WHERE ts < ?", arrayOf(ts))
+        }
+    })
+
+    fun trimPosts() = trimPosts(System.currentTimeMillis() - 2L * 24 * 3600 * 1000)
+
+    fun addPosition(ts: Long, packet: APRSPacket, position: AprsPosition,
+                    courseSpeed: CourseAndSpeedExtension?, objectName: String?) {
+        val call = packet.sourceCall
+        val latitude = (position.latitude * 1_000_000).toInt()
+        val longitude = (position.longitude * 1_000_000).toInt()
+        val symbol = "${position.symbolTable}${position.symbolCode}"
+        val comment = AprsPacket.parseComment(packet.aprsInformation.comment)
+        val values = ContentValues().apply {
+            put(Station.TS, ts)
+            put(Station.CALL, objectName ?: call)
+            put(Station.LAT, latitude)
+            put(Station.LON, longitude)
+        }
+        val db = writableDatabase
+        db.insertOrThrow(Position.TABLE, Position.CALL, values)
+
+        if (objectName != null) values.put(Station.ORIGIN, call)
+        values.put(Station.SYMBOL, symbol)
+        values.put(Station.COMMENT, comment)
+        values.put(Station.QRG, AprsPacket.parseQrg(comment))
+        if (courseSpeed != null) {
+            values.put(Station.SPEED, courseSpeed.speed)
+            values.put(Station.COURSE, courseSpeed.course)
+        }
+        Log.d(TAG, "got $call($latitude, $longitude)$symbol -> $comment")
+        db.replaceOrThrow(Station.TABLE, Station.CALL, values)
+    }
+
+    fun isMessageDuplicate(call: String, msgid: String?, text: String, currentTs: Long): Boolean {
+        var selection = "type = 1 AND call = ? AND msgid = ? AND text = ?"
+        var args = arrayOf(call, msgid, text)
+        if (prefs.getBoolean("p.msgdupetoggle", false)) {
+            val duration = runCatching { prefs.getString("p.msgdupetime", null)?.trim()?.toInt() }
+                .getOrNull() ?: 30
+            if (duration == 0) return false
+            selection += " AND ts >= ?"
+            args += (currentTs - duration * 1000).toString()
+        }
+        return readableDatabase.query(Message.TABLE, Message.COLUMNS, selection, args,
+            null, null, null, null).use { it.moveToFirst() }
+    }
+
+    fun addMessage(ts: Long, sourceCall: String, message: MessagePacket): Boolean {
+        if (isMessageDuplicate(sourceCall, message.messageNumber, message.messageBody, ts)) {
+            Log.i(TAG, "received duplicate message from $sourceCall: $message")
+            return false
+        }
+        addMessage(ContentValues().apply {
+            put(Message.TS, ts)
+            put(Message.RETRYCNT, 0)
+            put(Message.CALL, sourceCall)
+            put(Message.MSGID, message.messageNumber)
+            put(Message.TYPE, Message.TYPE_INCOMING)
+            put(Message.TEXT, message.messageBody)
+        })
+        return true
+    }
+
+    fun getStations(selection: String?, args: Array<String>?, limit: String?): Cursor =
+        readableDatabase.query(Station.TABLE, Station.COLUMNS_MAP, selection, args,
+            null, null, "CALL", limit)
+
+    fun getRectStations(lat1: Int, lon1: Int, lat2: Int, lon2: Int, limit: String?): Cursor {
+        val query = if (lon1 <= lon2) "LAT >= ? AND LAT <= ? AND LON >= ? AND LON <= ?"
+            else "LAT >= ? AND LAT <= ? AND (LON <= ? OR LON >= ?)"
+        return getStations(query, arrayOf(lat1.toString(), lat2.toString(),
+            lon1.toString(), lon2.toString()), limit)
+    }
+
+    fun getStaPosition(call: String): Cursor =
+        readableDatabase.query(Station.TABLE, Station.COLUMNS, "call LIKE ?", arrayOf(call),
+            null, null, "_ID DESC", "1")
+
+    fun getAllStaPositions(since: String): Cursor =
+        readableDatabase.query(Position.TABLE, Position.COLUMNS, "TS > ?", arrayOf(since),
+            null, null, "CALL, _ID", null)
+
+    fun getAllSsids(call: String): Cursor {
+        val bareCall = SSID_SEPARATOR.split(call)[0]
+        val wildcard = "$bareCall-%"
+        return readableDatabase.query(Station.TABLE, Station.COLUMNS,
+            "call = ? OR call LIKE ? OR origin = ? OR origin LIKE ?",
+            arrayOf(bareCall, wildcard, bareCall, wildcard), null, null, null, null)
+    }
+
+    fun getNeighbors(myCall: String, lat: Int, lon: Int, ts: Long, limit: String?): Cursor =
+        queryNeighbors(lat, lon, "ts > ? or call = ?", arrayOf(ts.toString(), myCall), limit)
+
+    @Suppress("UNUSED_PARAMETER")
+    fun getNeighborsLike(call: String, lat: Int, lon: Int, ts: Long, limit: String?): Cursor =
+        queryNeighbors(lat, lon, "call like ?", arrayOf(call), limit)
+
+    private fun queryNeighbors(lat: Int, lon: Int, query: String,
+                               args: Array<String>, limit: String?): Cursor {
+        val longitudeScale = cos(PI * lat / 180000000.0)
+        val correction = (longitudeScale * longitudeScale * 100).toInt()
+        val distance = Station.COL_DIST.format(Locale.ROOT, lat, lat, lon, lon, correction)
+        val sort = if (prefs.getBoolean("sort_by_hub_distance", false)) "dist" else "ts DESC"
+        return readableDatabase.query(Station.TABLE, Station.COLUMNS + distance,
+            query, args, null, null, sort, limit)
+    }
+
+    fun addPost(ts: Long, postType: Int, status: String?, message: String?) {
+        val values = ContentValues().apply {
+            put(Post.TS, ts)
+            put(Post.TYPE, postType)
+            put(Post.STATUS, status)
+            put(Post.MESSAGE, message)
+        }
+        writableDatabase.insertOrThrow(Post.TABLE, Post.MESSAGE, values)
+        if (trimCounter == 0) {
+            trimPosts()
+            trimCounter = 100
+        } else {
+            trimCounter--
+        }
+    }
+
+    fun getPosts(selection: String?, args: Array<String>?, limit: String?): Cursor =
+        readableDatabase.query(Post.TABLE, Post.COLUMNS, selection, args,
+            null, null, "_ID DESC", limit)
+
+    fun getPosts(limit: String?): Cursor = getPosts(null, null, limit)
+
+    fun getPosts(): Cursor = getPosts(null)
+
+    fun getStaPosts(call: String, limit: String?): Cursor =
+        getPosts("message LIKE ? OR message LIKE ? OR message LIKE ?",
+            arrayOf("$call%", "%;$call%", "%)$call%"), limit)
+
+    fun getExportPosts(call: String?): Cursor {
+        val types = "type in (0, 3, 5, 6)"
+        val selection = if (call == null) types else "$types and message LIKE ?"
+        val args = if (call == null) null else arrayOf("$call%")
+        return writableDatabase.query(Post.TABLE, Post.COLUMNS, selection, args,
+            null, null, null, null)
+    }
+
+    fun getPostFilter(limit: String?): FilterQueryProvider = FilterQueryProvider { constraint ->
+        getPosts("MESSAGE LIKE ?", arrayOf("%$constraint%"), limit)
+    }
+
+    fun getMessages(call: String): Cursor =
+        readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ?", arrayOf(call),
+            null, null, null, null)
+
+    fun getPendingMessages(retries: Int): Cursor =
+        readableDatabase.query(Message.TABLE, Message.COLUMNS, "type = 2 and retrycnt <= ?",
+            arrayOf(retries.toString()), null, null, null, null)
+
+    fun addMessage(values: ContentValues): Long =
+        writableDatabase.insertOrThrow(Message.TABLE, Message._ID, values)
+
+    fun updateMessage(id: Long, values: ContentValues): Int =
+        writableDatabase.update(Message.TABLE, values, "_id = ?", arrayOf(id.toString()))
+
+    fun updateMessageType(id: Long, type: Int): Int =
+        updateMessage(id, ContentValues().apply { put(Message.TYPE, type) })
+
+    fun updateMessageAcked(call: String, msgid: String, type: Int): Int =
+        writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.TYPE, type) },
+            "type = 2 AND call = ? AND msgid = ?", arrayOf(call, msgid))
+
+    fun createMsgId(call: String): Int =
+        readableDatabase.query(Message.TABLE, arrayOf("MAX(CAST(msgid AS INTEGER))"),
+            "call = ? AND type != ?", arrayOf(call, Message.TYPE_INCOMING.toString()),
+            null, null, null, null).use { if (it.moveToFirst()) it.getInt(0) + 1 else 0 }
+
+    fun deleteMessages(call: String) {
+        writableDatabase.execSQL("DELETE FROM messages WHERE call = ?", arrayOf(call))
+    }
+
+    fun deleteAllMessages() {
+        writableDatabase.execSQL("DELETE FROM messages")
+    }
+
+    fun getConversations(): Cursor =
+        readableDatabase.query(Message.TABLE, Message.COLUMNS,
+            "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)", null, "call", null, "_id DESC")
+
+    companion object {
+        private const val TAG = "APRSdroid.Storage"
+        private const val DB_VERSION = 4
+        private const val DB_NAME = "storage.db"
+        private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"
+        private const val TABLE_INDEX = "CREATE INDEX idx_%1\$s_%2\$s ON %1\$s (%2\$s)"
+        private val SSID_SEPARATOR = java.util.regex.Pattern.compile("[- _]+")
+        private val PACKET_HEADER = java.util.regex.Pattern.compile(">")
+
+        private var singleton: StorageDatabase? = null
+
+        @JvmStatic
+        @Synchronized
+        fun open(context: Context): StorageDatabase =
+            singleton ?: StorageDatabase(context.applicationContext).also { singleton = it }
+
+        @JvmStatic
+        fun cursor2call(cursor: Cursor): String? {
+            val messageIndex = cursor.getColumnIndex(Post.MESSAGE)
+            val callIndex = cursor.getColumnIndex(Station.CALL)
+            if (messageIndex == -1 || callIndex != -1) return cursor.getString(callIndex)
+            return when (cursor.getInt(Post.COLUMN_TYPE)) {
+                Post.TYPE_POST, Post.TYPE_INCMG -> PACKET_HEADER.split(cursor.getString(messageIndex))[0]
+                else -> null
+            }
+        }
+    }
+}

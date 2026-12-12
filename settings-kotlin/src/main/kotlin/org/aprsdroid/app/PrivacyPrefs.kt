@@ -1,3 +1,5 @@
 package org.aprsdroid.app
 
-class PrivacyPrefs : XmlPreferenceActivity()
+import org.aprsdroid.app.settings.R
+
+class PrivacyPrefs : XmlPreferenceActivity(R.xml.position_privacy)

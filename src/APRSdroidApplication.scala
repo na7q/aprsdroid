@@ -6,7 +6,7 @@ class APRSdroidApplication extends Application {
 
 	override def onCreate() {
 		super.onCreate()
-		ServiceNotifier.instance.setupChannels(this)
+		ServiceNotifier.setupChannels(this)
 		MapModes.initialize(this)
 	}
 }

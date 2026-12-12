@@ -44,8 +44,8 @@ class PrefSymbolAct extends Activity with TextWatcher with View.OnClickListener 
 		gv.setAdapter(new SymbolAdapter(this))
 		gv.setOnItemClickListener(new OnItemClickListener() {
 				override def onItemClick(av : AdapterView[_], v : View, position : Int, id : Long) {
-					android.util.Log.d("PrefSymbolAct", "tapped " + v.asInstanceOf[SymbolView].symbol)
-					setSymbol(v.asInstanceOf[SymbolView].symbol)
+					android.util.Log.d("PrefSymbolAct", "tapped " + v.asInstanceOf[SymbolView].getSymbol())
+					setSymbol(v.asInstanceOf[SymbolView].getSymbol())
 				}})
 		okbutton.setOnClickListener(this)
 		chosen_sym = prefs.getString("symbol", "/$")

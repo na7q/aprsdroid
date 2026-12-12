@@ -171,7 +171,7 @@ class AprsService extends Service {
 				prefs.getBackendName()))
 
 		val callssid = prefs.getCallSsid()
-		ServiceNotifier.instance.start(this, callssid, prefs.getProto() == "varahf")
+		ServiceNotifier.start(this, callssid, prefs.getProto() == "varahf")
 
 		// the poster needs to be running before location updates come in
 		if (!running) {
@@ -211,7 +211,7 @@ class AprsService extends Service {
 
 		val callssid = prefs.getCallSsid()
 		val message = "%s: %s".format(callssid, loc_info)
-		ServiceNotifier.instance.start(this, message, prefs.getProto() == "varahf")
+		ServiceNotifier.start(this, message, prefs.getProto() == "varahf")
 
 		msgService.sendPendingMessages()
 
@@ -254,7 +254,7 @@ class AprsService extends Service {
 		scala.util.control.Exception.ignoring(classOf[IllegalArgumentException]) {
 			unregisterReceiver(msgNotifier)
 		}
-		ServiceNotifier.instance.stop(this)
+		ServiceNotifier.stop(this)
 	}
 
 	def newPacket(payload : InformationField) = {
@@ -457,7 +457,7 @@ class AprsService extends Service {
 			stopSelf()
 		} else {
 			val message = "%s: %s".format(prefs.getCallSsid(), result)
-			ServiceNotifier.instance.notifyPosition(this, prefs, message)
+			ServiceNotifier.notifyPosition(this, prefs.prefs, message, "pos_")
 		}
 	}
 
@@ -517,7 +517,7 @@ class AprsService extends Service {
 				Log.i(TAG, "got digipeated own packet")
 				val message = getString(R.string.got_digipeated, fap.getLastUsedDigi(),
 					fap.getAprsInformation().toString())
-				ServiceNotifier.instance.notifyPosition(this, prefs, message, "dgp_")
+				ServiceNotifier.notifyPosition(this, prefs.prefs, message, "dgp_")
 				return
 			}
 
@@ -731,14 +731,14 @@ class AprsService extends Service {
                 link_error = 0
 		sendBroadcast(new Intent(LINK_ON).putExtra(LINK_INFO, link))
 		val message = getString(R.string.status_linkon, getString(link))
-		ServiceNotifier.instance.start(this, message, prefs.getProto() == "varahf")
+		ServiceNotifier.start(this, message, prefs.getProto() == "varahf")
 	}
 
 	def postLinkOff(link : Int) {
                 link_error = link
 		sendBroadcast(new Intent(LINK_OFF).putExtra(LINK_INFO, link))
 		val message = getString(R.string.status_linkoff, getString(link))
-		ServiceNotifier.instance.start(this, message, prefs.getProto() == "varahf")
+		ServiceNotifier.start(this, message, prefs.getProto() == "varahf")
 	}
 }
 

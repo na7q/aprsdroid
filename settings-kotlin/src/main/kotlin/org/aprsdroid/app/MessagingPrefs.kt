@@ -1,10 +1,12 @@
 package org.aprsdroid.app
 
+import org.aprsdroid.app.settings.R
+
 import android.content.SharedPreferences
 import android.os.Bundle
 
 @Suppress("DEPRECATION")
-class MessagingPrefs : XmlPreferenceActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
+class MessagingPrefs : XmlPreferenceActivity(R.xml.messaging), SharedPreferences.OnSharedPreferenceChangeListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferenceScreen.sharedPreferences.registerOnSharedPreferenceChangeListener(this)

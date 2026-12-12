@@ -29,7 +29,7 @@ class MessageService(s : AprsService) {
 	def storeNotifyMessage(ts : Long, srccall : String, msg : MessagePacket) {
 		val is_new = s.db.addMessage(ts, srccall, msg)
 		if (is_new)
-			ServiceNotifier.instance.notifyMessage(s, s.prefs, srccall, msg.getMessageBody())
+			ServiceNotifier.notifyMessage(s, s.prefs.prefs, srccall, msg.getMessageBody())
 
 		s.sendBroadcast(new Intent(AprsService.MESSAGE)
 			.putExtra(AprsService.SOURCE, srccall)

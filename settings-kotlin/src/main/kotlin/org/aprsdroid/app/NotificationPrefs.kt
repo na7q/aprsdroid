@@ -1,3 +1,5 @@
 package org.aprsdroid.app
 
-class NotificationPrefs : XmlPreferenceActivity()
+import org.aprsdroid.app.settings.R
+
+class NotificationPrefs : XmlPreferenceActivity(R.xml.notifications)

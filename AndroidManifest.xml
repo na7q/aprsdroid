@@ -108,41 +108,25 @@
 		android:label="@string/p__location_compressed_settings"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
-		android:configChanges="orientation|keyboardHidden|screenSize" >
-		<meta-data
-			android:name="org.aprsdroid.app.PREFERENCES_XML"
-			android:resource="@xml/compressed" />
-	</activity>
+		android:configChanges="orientation|keyboardHidden|screenSize" />
 						
 	<activity android:name=".MessagingPrefs"
 		android:label="@string/p__messaging"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
-		android:configChanges="orientation|keyboardHidden|screenSize" >
-		<meta-data
-			android:name="org.aprsdroid.app.PREFERENCES_XML"
-			android:resource="@xml/messaging" />
-	</activity>
+		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".NotificationPrefs"
 		android:label="@string/p__notification"
 		android:parentActivityName=".NotificationPrefs"
 		android:launchMode="singleTop"
-		android:configChanges="orientation|keyboardHidden|screenSize" >
-		<meta-data
-			android:name="org.aprsdroid.app.PREFERENCES_XML"
-			android:resource="@xml/notifications" />
-	</activity>
+		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".PrivacyPrefs"
 		android:label="@string/p__location"
 		android:parentActivityName=".PrivacyPrefs"
 		android:launchMode="singleTop"
-		android:configChanges="orientation|keyboardHidden|screenSize" >
-		<meta-data
-			android:name="org.aprsdroid.app.PREFERENCES_XML"
-			android:resource="@xml/position_privacy" />
-	</activity>
+		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".GoogleMapAct" android:label="@string/app_map"
 		android:launchMode="singleTop"
