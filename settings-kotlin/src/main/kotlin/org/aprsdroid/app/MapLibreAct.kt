@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PointF
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.ConnectivityManager
@@ -48,6 +49,20 @@ class MapLibreAct : MapScreen() {
     private var downloadDialog: AlertDialog? = null
     private var downloadProgressBar: ProgressBar? = null
     private var downloadProgressLabel: TextView? = null
+    private data class AreaSelection(
+        val snapshot: Bitmap?, val width: Int, val height: Int, val minZoom: Int
+    ) {
+        val aspect get() = width.toFloat() / height
+    }
+
+    private data class DownloadPlan(
+        val selection: AreaSelection, val areas: List<OfflineMapDownloads.Area>,
+        val outlines: List<FloatArray>, val maxZoom: Int, val completed: MutableSet<Int> = mutableSetOf()
+    )
+
+    private var downloadPlan: DownloadPlan? = null
+    private var areaDialog: AlertDialog? = null
+    private var capturingArea = false
     private val emptyStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#eee"}}]}"""
     private val dataSource = "aprs-station-data"
     private lateinit var mapView: MapView
@@ -191,13 +206,20 @@ class MapLibreAct : MapScreen() {
         downloads.list(this, object : OfflineMapDownloads.ListCallback {
             override fun listed(saved: List<OfflineMapDownloads.SavedArea>) {
                 if (isFinishing || isDestroyed) return
-                val entries = listOf(getString(if (downloads.isBusy) R.string.map_download_progress_title
-                    else R.string.map_download_area)) + saved.map { it.name }
+                val plan = downloadPlan
+                val hasPlan = plan != null && plan.completed.size < plan.areas.size && !downloads.isBusy
+                val entries = mutableListOf(getString(if (downloads.isBusy) R.string.map_download_progress_title
+                    else R.string.map_download_area))
+                if (hasPlan) entries.add(getString(R.string.map_download_resume_sections))
+                entries.addAll(saved.map { it.name })
                 offlineDialog().setTitle(R.string.map_downloads)
                     .setItems(entries.toTypedArray()) { _, which ->
-                        if (which == 0) {
-                            if (downloads.isBusy) showDownloadProgress() else chooseDownloadZoom()
-                        } else showSavedMap(saved[which - 1])
+                        when {
+                            which == 0 && downloads.isBusy -> showDownloadProgress()
+                            which == 0 -> editDownloadArea()
+                            which == 1 && hasPlan && plan != null -> showDownloadPlan(plan)
+                            else -> showSavedMap(saved[which - if (hasPlan) 2 else 1])
+                        }
                     }.setNegativeButton(android.R.string.cancel, null).show()
             }
 
@@ -205,32 +227,152 @@ class MapLibreAct : MapScreen() {
         })
     }
 
-    private fun chooseDownloadZoom() {
-        val ready = map ?: return
+    private fun canDownloadArea(): Boolean {
+        if (downloads.isBusy) {
+            showDownloadProgress()
+            return false
+        }
         if (offlineTiles != null || usesOpenStreetMap() || !isOnline()) {
             Toast.makeText(this, R.string.map_download_online, Toast.LENGTH_LONG).show()
-            return
+            return false
         }
-        val area = OfflineMapDownloads.visibleArea(ready)
-        val current = floor(MapLibreGeometry.cameraPosition(ready)?.get(2) ?: return).toInt().coerceIn(0, OfflineMapDownloads.MAX_VIEW_ZOOM)
+        return true
+    }
+
+    private fun editDownloadArea(preferredZoom: Int? = null) {
+        val ready = map ?: return
+        if (capturingArea || !canDownloadArea()) return
+        val width = mapView.width
+        val height = mapView.height
+        if (width <= 0 || height <= 0) return
+        val current = floor(MapLibreGeometry.cameraPosition(ready)?.get(2) ?: return).toInt()
+            .coerceIn(0, OfflineMapDownloads.MAX_VIEW_ZOOM)
         val min = (current - 2).coerceIn(0, OfflineMapDownloads.MAX_TILE_ZOOM)
-        val levels = if (area == null) emptyList() else (current..OfflineMapDownloads.MAX_VIEW_ZOOM)
-            .takeWhile { OfflineMapDownloads.tileCount(area, min, it) <= OfflineMapDownloads.MAX_TILES }
-        if (area == null || levels.isEmpty()) {
-            Toast.makeText(this, R.string.map_download_smaller, Toast.LENGTH_LONG).show()
-            return
+        capturingArea = true
+        MapLibreGeometry.snapshot(ready) { bitmap ->
+            capturingArea = false
+            if (!isFinishing && !isDestroyed && map === ready) {
+                val snapshot = bitmap?.let {
+                    val scale = 768f / maxOf(it.width, it.height)
+                    if (scale >= 1f) it else Bitmap.createScaledBitmap(it,
+                        (it.width * scale).roundToInt().coerceAtLeast(1),
+                        (it.height * scale).roundToInt().coerceAtLeast(1), true)
+                }
+                showAreaEditor(AreaSelection(snapshot, width, height, min), RectF(.12f, .12f, .88f, .88f),
+                    preferredZoom ?: minOf(current + 2, OfflineMapDownloads.MAX_TILE_ZOOM).coerceAtLeast(current))
+            }
         }
+    }
+
+    private fun showAreaDialog(builder: AlertDialog.Builder) {
+        val dialog = builder.show()
+        areaDialog = dialog
+        dialog.setOnDismissListener { if (areaDialog === dialog) areaDialog = null }
+    }
+
+    private fun showAreaEditor(frame: AreaSelection, bounds: RectF, selectedZoom: Int) {
+        val ready = map ?: return
+        val dialog = offlineDialog().setTitle(R.string.map_download_select_area)
+        val preview = OfflineAreaPreview(dialog.context, frame.snapshot, frame.aspect, bounds).apply {
+            contentDescription = getString(R.string.map_download_select_area)
+        }
+        dialog.setView(areaPreviewPanel(dialog.context, preview, getString(R.string.map_download_resize_help)))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.map_download_next, null)
+        showAreaDialog(dialog)
+        val shown = areaDialog ?: return
+        shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (mapView.width != frame.width || mapView.height != frame.height) {
+                shown.dismiss()
+                editDownloadArea(selectedZoom)
+                return@setOnClickListener
+            }
+            val selected = RectF(preview.selection ?: return@setOnClickListener)
+            val screen = RectF(selected.left * frame.width, selected.top * frame.height,
+                selected.right * frame.width, selected.bottom * frame.height)
+            val area = OfflineMapDownloads.screenArea(ready, screen)
+            if (area == null) {
+                Toast.makeText(this, R.string.map_download_smaller, Toast.LENGTH_LONG).show()
+            } else {
+                shown.dismiss()
+                chooseDownloadZoom(frame, selected, area, selectedZoom)
+            }
+        }
+    }
+
+    private fun areaPreviewPanel(context: Context, preview: OfflineAreaPreview, help: String): LinearLayout =
+        downloadPanel(context).apply {
+            addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                minOf((420 * metrics.density).roundToInt(), metrics.heightPixels / 2)))
+            addView(TextView(context).apply {
+                setPadding(0, (10 * metrics.density).roundToInt(), 0, 0)
+                text = help
+            })
+        }
+
+    private fun chooseDownloadZoom(frame: AreaSelection, selection: RectF,
+        area: OfflineMapDownloads.Area, selectedZoom: Int) {
+        val ready = map ?: return
+        val min = frame.minZoom
+        val levels = (min..OfflineMapDownloads.MAX_VIEW_ZOOM).toList()
         val options = levels.map { zoom ->
             val tiles = OfflineMapDownloads.tileCount(area, min, zoom)
-            if (zoom <= OfflineMapDownloads.MAX_TILE_ZOOM) getString(R.string.map_download_detail, min, zoom, tiles)
+            if (tiles > OfflineMapDownloads.MAX_TILES) getString(R.string.map_download_split_detail, zoom, tiles)
+            else if (zoom <= OfflineMapDownloads.MAX_TILE_ZOOM) getString(R.string.map_download_detail, min, zoom, tiles)
             else getString(R.string.map_download_detail_overzoom, zoom, min, OfflineMapDownloads.MAX_TILE_ZOOM, tiles)
         }
-        val suggestedZoom = minOf(current + 2, OfflineMapDownloads.MAX_TILE_ZOOM).coerceIn(current, levels.last())
-        var selected = levels.indexOf(suggestedZoom)
-        offlineDialog().setTitle(R.string.map_download_area)
+        var selected = levels.indexOf(selectedZoom.coerceIn(levels.first(), levels.last()))
+        val dialog = offlineDialog().setTitle(R.string.map_download_area)
             .setSingleChoiceItems(options.toTypedArray(), selected) { _, which -> selected = which }
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.map_download_next) { _, _ -> nameDownload(area, min, levels[selected]) }.show()
+            .setNegativeButton(R.string.map_download_resize) { _, _ -> showAreaEditor(frame, selection, levels[selected]) }
+            .setPositiveButton(R.string.map_download_next, null)
+        showAreaDialog(dialog)
+        val shown = areaDialog ?: return
+        shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val max = levels[selected]
+            if (mapView.width != frame.width || mapView.height != frame.height) {
+                shown.dismiss()
+                editDownloadArea(max)
+                return@setOnClickListener
+            }
+            val sections = OfflineMapDownloads.sections(area, min, max)
+            if (sections.isEmpty()) {
+                Toast.makeText(this, R.string.map_download_split_too_large, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val outlines = sections.map { OfflineMapDownloads.screenOutline(ready, it, frame.width, frame.height) }
+            shown.dismiss()
+            if (sections.size == 1) nameDownload(area, min, max)
+            else {
+                val plan = DownloadPlan(frame, sections, outlines, max)
+                downloadPlan = plan
+                showDownloadPlan(plan)
+            }
+        }
+    }
+
+    private fun showDownloadPlan(plan: DownloadPlan) {
+        val dialog = offlineDialog().setTitle(R.string.map_download_split_title)
+        val preview = OfflineAreaPreview(dialog.context, plan.selection.snapshot, plan.selection.aspect,
+            null, plan.outlines, plan.completed)
+        val remaining = plan.areas.indices.filter { it !in plan.completed }
+        val panel = areaPreviewPanel(dialog.context, preview,
+            getString(R.string.map_download_split_help, plan.areas.size, plan.maxZoom, remaining.size))
+        dialog.setView(panel).setNegativeButton(android.R.string.cancel, null)
+        if (remaining.isNotEmpty()) dialog.setPositiveButton(R.string.map_download_choose_section) { _, _ ->
+            val labels = remaining.map { index ->
+                getString(R.string.map_download_section_tiles, index + 1, plan.areas.size,
+                    OfflineMapDownloads.tileCount(plan.areas[index], plan.selection.minZoom, plan.maxZoom))
+            }
+            offlineDialog().setTitle(R.string.map_download_choose_section)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    val index = remaining[which]
+                    val completed = plan.completed
+                    nameDownload(plan.areas[index], plan.selection.minZoom, plan.maxZoom,
+                        getString(R.string.map_download_section, index + 1, plan.areas.size)) { completed.add(index) }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+        dialog.show()
     }
 
     private fun offlineDialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -241,11 +383,15 @@ class MapLibreAct : MapScreen() {
         setPadding(inset, inset / 2, inset, inset / 2)
     }
 
-    private fun nameDownload(area: OfflineMapDownloads.Area, min: Int, max: Int) {
-        val defaultName = getString(R.string.map_download_name, area.latitude, area.longitude, min, max)
+    private fun nameDownload(area: OfflineMapDownloads.Area, min: Int, max: Int,
+        section: String? = null, onComplete: (() -> Unit)? = null) {
+        val location = getString(R.string.map_download_name, area.latitude, area.longitude, min, max)
+        val defaultName = if (section == null) location else getString(R.string.map_download_section_name, location, section)
         editAreaName(defaultName, R.string.map_download_name_title, R.string.map_download_start) { name ->
-            downloads.start(this, area, min, max, metrics.density, name)
-            showDownloadProgress()
+            if (canDownloadArea()) {
+                downloads.start(this, area, min, max, metrics.density, name, Runnable { onComplete?.invoke() })
+                showDownloadProgress()
+            }
         }
     }
 
@@ -482,6 +628,7 @@ class MapLibreAct : MapScreen() {
     }
 
     private fun followStation() {
+        if (capturingArea || areaDialog != null) return
         val ready = map ?: return
         if (targetcall.isEmpty() || isCoordinateChooser) return
         val station = stations.find { it.call == targetcall } ?: return

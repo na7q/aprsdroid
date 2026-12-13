@@ -1,13 +1,18 @@
 package org.aprsdroid.app;
 
 import android.content.Context;
+import android.graphics.PointF;
+import android.graphics.RectF;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +40,7 @@ final class OfflineMapDownloads {
     static final int MAX_VIEW_ZOOM = 22;
     static final long MAX_TILES = 3000;
     private static final long MAX_BYTES = 49_000_000;
+    private static final int MAX_SECTIONS = 256;
     private static final double MERCATOR_LIMIT = 85.05112878;
     private static final String HOST = "tiles.openfreemap.org";
     static final OfflineMapDownloads INSTANCE = new OfflineMapDownloads();
@@ -143,6 +149,7 @@ final class OfflineMapDownloads {
     private boolean retrying;
     private boolean cancelRequested;
     private Listener listener;
+    private Runnable onComplete;
 
     private OfflineMapDownloads() {
         Dispatcher regularDispatcher = new Dispatcher();
@@ -200,14 +207,71 @@ final class OfflineMapDownloads {
     long completedTiles() { return progress.getCompletedTileCount(); }
     long completedBytes() { return progress.getCompletedResourceSize(); }
 
-    static Area visibleArea(MapLibreMap map) {
-        LatLngBounds viewport = map.getProjection().getVisibleRegion().latLngBounds;
-        double north = Math.min(MERCATOR_LIMIT, viewport.latitudeNorth);
-        double south = Math.max(-MERCATOR_LIMIT, viewport.latitudeSouth);
-        double west = viewport.longitudeWest;
-        double east = viewport.longitudeEast;
-        if (north <= south || west < -180 || east > 180 || east <= west || east - west > 180) return null;
+    static Area screenArea(MapLibreMap map, RectF rect) {
+        PointF[] corners = { new PointF(rect.left, rect.top), new PointF(rect.right, rect.top),
+            new PointF(rect.right, rect.bottom), new PointF(rect.left, rect.bottom) };
+        double north = -MERCATOR_LIMIT;
+        double south = MERCATOR_LIMIT;
+        double west = Double.POSITIVE_INFINITY;
+        double east = Double.NEGATIVE_INFINITY;
+        for (PointF corner : corners) {
+            LatLng point = map.getProjection().fromScreenLocation(corner);
+            north = Math.max(north, Math.min(point.getLatitude(), MERCATOR_LIMIT));
+            south = Math.min(south, Math.max(point.getLatitude(), -MERCATOR_LIMIT));
+            west = Math.min(west, point.getLongitude());
+            east = Math.max(east, point.getLongitude());
+        }
+        // Normalize a viewport centered on a wrapped copy of the world.
+        double offset = Math.floor(((east + west) / 2 + 180) / 360) * 360;
+        west -= offset;
+        east -= offset;
+        if (!(north > south && east > west && west >= -180 && east <= 180 && east - west <= 180)) return null;
         return new Area(LatLngBounds.from(north, east, south, west));
+    }
+
+    static List<Area> sections(Area area, int minZoom, int maxZoom) {
+        List<Area> sections = new ArrayList<>();
+        Deque<Area> remaining = new ArrayDeque<>();
+        remaining.push(area);
+        while (!remaining.isEmpty()) {
+            Area part = remaining.pop();
+            if (tileCount(part, minZoom, maxZoom) <= MAX_TILES) {
+                sections.add(part);
+                continue;
+            }
+            if (sections.size() + remaining.size() + 2 > MAX_SECTIONS) return Collections.emptyList();
+            LatLngBounds bounds = part.bounds;
+            double north = bounds.latitudeNorth, south = bounds.latitudeSouth;
+            double west = bounds.longitudeWest, east = bounds.longitudeEast;
+            double yNorth = mercatorY(north), ySouth = mercatorY(south);
+            if ((east - west) / 360 >= ySouth - yNorth) {
+                double middle = (west + east) / 2;
+                remaining.push(new Area(LatLngBounds.from(north, east, south, middle)));
+                remaining.push(new Area(LatLngBounds.from(north, middle, south, west)));
+            } else {
+                double middle = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - yNorth - ySouth))));
+                remaining.push(new Area(LatLngBounds.from(middle, east, south, west)));
+                remaining.push(new Area(LatLngBounds.from(north, east, middle, west)));
+            }
+        }
+        return sections;
+    }
+
+    static float[] screenOutline(MapLibreMap map, Area area, int width, int height) {
+        LatLngBounds bounds = area.bounds;
+        double cameraLongitude = map.getCameraPosition().target.getLongitude();
+        double offset = 360 * Math.rint((cameraLongitude - area.longitude) / 360);
+        double north = bounds.latitudeNorth, south = bounds.latitudeSouth;
+        double west = bounds.longitudeWest + offset, east = bounds.longitudeEast + offset;
+        LatLng[] corners = { new LatLng(north, west), new LatLng(north, east),
+            new LatLng(south, east), new LatLng(south, west) };
+        float[] result = new float[8];
+        for (int i = 0; i < corners.length; i++) {
+            PointF point = map.getProjection().toScreenLocation(corners[i]);
+            result[2 * i] = point.x / width;
+            result[2 * i + 1] = point.y / height;
+        }
+        return result;
     }
 
     static long tileCount(Area area, int minZoom, int maxZoom) {
@@ -257,9 +321,10 @@ final class OfflineMapDownloads {
         });
     }
 
-    void start(Context context, Area area, int minZoom, int maxZoom, float density, String name) {
+    void start(Context context, Area area, int minZoom, int maxZoom, float density, String name, Runnable onComplete) {
         if (busy) return;
         busy = true;
+        this.onComplete = onComplete;
         cancelRequested = false;
         retrying = false;
         progress = null;
@@ -356,6 +421,9 @@ final class OfflineMapDownloads {
         retrying = false;
         progress = null;
         if (error != null) Log.w("OfflineMaps", "Download failed: " + error);
+        Runnable callback = onComplete;
+        onComplete = null;
+        if (complete && callback != null) callback.run();
         notifyListener(complete, error);
     }
 

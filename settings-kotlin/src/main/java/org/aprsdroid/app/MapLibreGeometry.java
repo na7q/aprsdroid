@@ -1,5 +1,6 @@
 package org.aprsdroid.app;
 
+import android.graphics.Bitmap;
 import android.graphics.PointF;
 
 import org.maplibre.android.camera.CameraPosition;
@@ -13,6 +14,14 @@ import org.maplibre.android.style.sources.GeoJsonSource;
 final class MapLibreGeometry {
     interface ScreenTap {
         boolean select(PointF point);
+    }
+
+    interface Snapshot {
+        void ready(Bitmap bitmap);
+    }
+
+    static void snapshot(MapLibreMap map, Snapshot callback) {
+        map.snapshot(callback::ready);
     }
 
     private MapLibreGeometry() {}
