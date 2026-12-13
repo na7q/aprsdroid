@@ -5,11 +5,10 @@
     <PreferenceCategory
 	    android:title="@string/p_link_ble">
 
-        <de.duenndns.BluetoothDevicePreference
+        <Preference
             android:key="ble.mac"
             android:title="@string/p_bt_tnc_device"
-            android:summary="@string/p_bt_tnc_device_summary"
-            android:dialogTitle="@string/p_bt_tnc_device_entry" />
+            android:summary="@string/ble_picker_summary" />
 
         <Preference
             android:title="@string/p_bt_prefs"

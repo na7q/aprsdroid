@@ -23,7 +23,7 @@ import org.aprsdroid.app.settings.R
 @Suppress("DEPRECATION")
 class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: PrefsWrapper) : PacketBackend {
     private val service = host.service
-    private val address = prefs.getString("ble.mac", null)
+    private val address = prefs.getString(BleDevicePicker.ADDRESS_KEY, null)
     private val reconnectDelay = prefs.getStringInt("bt.reconnect", 30) * 1000L
     @Volatile private var session: Session? = null
     @Volatile private var running = false
@@ -93,7 +93,7 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
             }
         }
         retry = attempt
-        host.handler.postDelayed(attempt, if (started) reconnectDelay else 0L)
+        host.handler.postDelayed(attempt, if (started) reconnectDelay else INITIAL_RETRY_DELAY_MS)
     }
 
     override fun update(packet: APRSPacket): String {
@@ -127,7 +127,9 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
         @Volatile var protocol: TncProto? = null
         private var transmitter: BluetoothGattCharacteristic? = null
         private var receiver: BluetoothGattCharacteristic? = null
-        private var mtu = 20
+        private var mtu = DEFAULT_WRITE_SIZE
+        private var writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        @Volatile private var phase = R.string.ble_phase_connect
         private val input = BleInput()
         private val output = BleOutput { bytes -> writeChunk(bytes) }
         private var worker: Thread? = null
@@ -138,13 +140,19 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
                 if (!active()) return
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     gatt = link
-                    if (!link.discoverServices()) failed(this@Session, true)
+                    phase = R.string.ble_phase_discovery
+                    if (!link.discoverServices()) {
+                        info(R.string.ble_setup_failed, service.getString(phase))
+                        failed(this@Session, true)
+                    }
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     if (status == BluetoothGatt.GATT_INSUFFICIENT_AUTHORIZATION &&
                         device.bondState == BluetoothDevice.BOND_NONE) {
                         host.postAbort(service.getString(R.string.bt_error_no_tnc))
                     } else {
-                        if (status != BluetoothGatt.GATT_SUCCESS) info(R.string.ble_disconnect, status.toString())
+                        if (status != BluetoothGatt.GATT_SUCCESS) {
+                            info(R.string.ble_disconnect_phase, service.getString(phase), status)
+                        }
                         failed(this@Session, true)
                     }
                 }
@@ -152,51 +160,82 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
 
             override fun onServicesDiscovered(link: BluetoothGatt, status: Int) {
                 if (!active()) return
-                val profile = if (status == BluetoothGatt.GATT_SUCCESS) link.getService(SERVICE) else null
-                val tx = profile?.getCharacteristic(TX)
-                val rx = profile?.getCharacteristic(RX)
+                val profile = if (status == BluetoothGatt.GATT_SUCCESS) link.getService(BleKissProfile.SERVICE) else null
+                val tx = profile?.getCharacteristic(BleKissProfile.TX)
+                val rx = profile?.getCharacteristic(BleKissProfile.RX)
                 val descriptor = rx?.getDescriptor(CCCD)
-                if (tx == null || rx == null || descriptor == null ||
-                    !link.setCharacteristicNotification(rx, true)) {
+                if (tx == null || rx == null || descriptor == null) {
+                    info(R.string.ble_kiss_profile_missing)
+                    failed(this@Session, false)
+                    return
+                }
+                writeType = when {
+                    tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 ->
+                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0 ->
+                        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    else -> {
+                        info(R.string.ble_kiss_profile_missing)
+                        failed(this@Session, false)
+                        return
+                    }
+                }
+                phase = R.string.ble_phase_subscription
+                val enabled = when {
+                    rx.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 ->
+                        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    rx.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0 ->
+                        BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    else -> null
+                }
+                if (enabled == null || !link.setCharacteristicNotification(rx, true)) {
+                    info(R.string.ble_setup_failed, service.getString(phase))
                     failed(this@Session, false)
                     return
                 }
                 transmitter = tx
                 receiver = rx
-                val enabled = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 val queued = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     link.writeDescriptor(descriptor, enabled) == BluetoothStatusCodes.SUCCESS
                 } else {
                     descriptor.value = enabled
                     link.writeDescriptor(descriptor)
                 }
-                if (!queued) failed(this@Session, false)
+                if (!queued) {
+                    info(R.string.ble_setup_failed, service.getString(phase))
+                    failed(this@Session, false)
+                }
             }
 
             override fun onDescriptorWrite(link: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-                if (!active()) return
-                if (status != BluetoothGatt.GATT_SUCCESS && status != 4) failed(this@Session, false)
-                else if (!link.requestMtu(517)) ready()
+                if (!active() || descriptor.uuid != CCCD || descriptor.characteristic.uuid != BleKissProfile.RX) return
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    info(R.string.ble_subscription_failed, status)
+                    failed(this@Session, false)
+                    return
+                }
+                phase = R.string.ble_phase_mtu
+                if (!link.requestMtu(REQUESTED_MTU)) ready()
             }
 
             override fun onMtuChanged(link: BluetoothGatt, size: Int, status: Int) {
                 if (!active()) return
-                if (status == BluetoothGatt.GATT_SUCCESS) mtu = maxOf(20, size - 3)
-                if (receiver != null) ready()
+                if (status == BluetoothGatt.GATT_SUCCESS) mtu = (size - 3).coerceIn(DEFAULT_WRITE_SIZE, 512)
+                if (phase == R.string.ble_phase_mtu && receiver != null) ready()
             }
 
             override fun onCharacteristicChanged(link: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-                if (active() && characteristic.uuid == RX) characteristic.value?.let { input.append(it) }
+                if (active() && characteristic.uuid == BleKissProfile.RX) characteristic.value?.let { input.append(it) }
             }
 
             override fun onCharacteristicChanged(link: BluetoothGatt, characteristic: BluetoothGattCharacteristic,
                                                  value: ByteArray) {
-                if (active() && characteristic.uuid == RX) input.append(value)
+                if (active() && characteristic.uuid == BleKissProfile.RX) input.append(value)
             }
 
             override fun onCharacteristicWrite(link: BluetoothGatt, characteristic: BluetoothGattCharacteristic,
                                                status: Int) {
-                if (!active() || characteristic.uuid != TX) return
+                if (!active() || characteristic.uuid != BleKissProfile.TX) return
                 try {
                     if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("BLE write status $status")
                     output.acknowledge()
@@ -211,6 +250,7 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
         private fun ready() {
             if (!active() || worker != null) return
             output.chunkSize = mtu
+            phase = R.string.ble_phase_data
             val next = Thread({ receive() }, "APRSdroid BLE connection")
             worker = next
             next.start()
@@ -248,9 +288,10 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
             val link = gatt ?: throw IOException("BLE disconnected")
             val tx = transmitter ?: throw IOException("BLE TX characteristic unavailable")
             val queued = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                link.writeCharacteristic(tx, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+                link.writeCharacteristic(tx, bytes, writeType) ==
                     BluetoothStatusCodes.SUCCESS
             } else {
+                tx.writeType = writeType
                 tx.value = bytes
                 link.writeCharacteristic(tx)
             }
@@ -354,9 +395,15 @@ class BluetoothLETnc(private val host: PacketServiceHost, private val prefs: Pre
 
     private companion object {
         const val TAG = "APRSdroid.BluetoothLE"
-        val SERVICE: UUID = UUID.fromString("00000001-ba2a-46c9-ae49-01b0961f68bb")
-        val RX: UUID = UUID.fromString("00000003-ba2a-46c9-ae49-01b0961f68bb")
-        val TX: UUID = UUID.fromString("00000002-ba2a-46c9-ae49-01b0961f68bb")
+        const val DEFAULT_WRITE_SIZE = 20
+        const val REQUESTED_MTU = 185
+        const val INITIAL_RETRY_DELAY_MS = 1500L
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
+}
+
+internal object BleKissProfile {
+    val SERVICE: UUID = UUID.fromString("00000001-ba2a-46c9-ae49-01b0961f68bb")
+    val TX: UUID = UUID.fromString("00000002-ba2a-46c9-ae49-01b0961f68bb")
+    val RX: UUID = UUID.fromString("00000003-ba2a-46c9-ae49-01b0961f68bb")
 }

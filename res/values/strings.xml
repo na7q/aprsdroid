@@ -627,4 +627,24 @@
         <item quantity="one">%d unread message</item>
         <item quantity="other">%d unread messages</item>
     </plurals>
+    <string name="ble_picker_summary">Scan for nearby BLE TNCs or choose a paired device</string>
+    <string name="ble_picker_title">Choose a BLE TNC</string>
+    <string name="ble_picker_searching">Scanning for nearby BLE devices…</string>
+    <string name="ble_picker_finished">Select a device or scan again.</string>
+    <string name="ble_picker_empty">No nearby devices found. Make the TNC discoverable and scan again.</string>
+    <string name="ble_picker_failed">Bluetooth scan failed. Check Bluetooth and try again.</string>
+    <string name="ble_picker_location">Turn on Location in Android settings to scan for BLE devices on this Android version.</string>
+    <string name="ble_picker_rescan">Scan again</string>
+    <string name="ble_picker_unnamed">Unnamed BLE device</string>
+    <string name="ble_picker_kiss">%1$s (KISS TNC)</string>
+    <string name="ble_picker_selected_format">%1$s · %2$s</string>
+    <string name="ble_kiss_profile_missing">The device does not expose a usable BLE KISS service.</string>
+    <string name="ble_setup_failed">BLE setup failed during %1$s.</string>
+    <string name="ble_subscription_failed">BLE KISS subscription failed (status %1$d).</string>
+    <string name="ble_disconnect_phase">BLE disconnected during %1$s (status %2$d).</string>
+    <string name="ble_phase_connect">connection</string>
+    <string name="ble_phase_discovery">service discovery</string>
+    <string name="ble_phase_subscription">subscription</string>
+    <string name="ble_phase_mtu">packet size negotiation</string>
+    <string name="ble_phase_data">packet exchange</string>
 </resources>
