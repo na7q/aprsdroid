@@ -8,7 +8,7 @@
   * **StationHelper** -- helper for per-station menus
     * **MessageActivity** -- conversation with a callsign
     * **StationActivity** -- details of a callsign, list of all SSIDs, list of all packets
-* **MapAct** (MapsForge MapActivity) -- offline map
+* **MapLibreAct** -- street map, downloaded regions, and offline map files
 * **GoogleMapAct** (Android Activity) -- online map
 * **PrefsAct** (Android PreferenceActivity) -- central preferences 
 * **PrefSymbolAct** (Android Activity) -- chooser for APRS symbol

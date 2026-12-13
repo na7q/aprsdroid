@@ -29,7 +29,8 @@ class GoogleMapMode(tag: String, menuId: Int, @JvmField val mapType: Int) :
     }
 }
 
-class MapLibreMode : MapMode("maplibre", R.id.maplibre, "org.aprsdroid.app.MapLibreAct") {
+class MapLibreMode(tag: String = "maplibre", menuId: Int = R.id.maplibre) :
+    MapMode(tag, menuId, "org.aprsdroid.app.MapLibreAct") {
     override fun isAvailable(context: Context): Boolean {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         return Build.VERSION.SDK_INT >= 21 && manager != null &&
@@ -41,20 +42,18 @@ object MapModes {
     private const val NORMAL_MAP_TYPE = 1
     private const val HYBRID_MAP_TYPE = 4
     private val mapLibre = MapLibreMode()
+    private val openStreetMap = MapLibreMode("osm", R.id.openstreetmap)
     private val google = GoogleMapMode("google", R.id.normal, NORMAL_MAP_TYPE)
     private val satellite = GoogleMapMode("satellite", R.id.satellite, HYBRID_MAP_TYPE)
-    private val osmMapLibre = MapMode("osm", R.id.mapsforge, "org.aprsdroid.app.MapLibreAct")
-    private val osmLegacy = MapMode("osm", R.id.mapsforge, "org.aprsdroid.app.MapAct")
 
     @JvmStatic
-    fun modes(context: Context): List<MapMode> = listOf(google, satellite,
-        if (mapLibre.isAvailable(context)) osmMapLibre else osmLegacy, mapLibre)
+    fun modes(): List<MapMode> = listOf(google, satellite, openStreetMap, mapLibre)
 
     @JvmStatic
     fun defaultMapMode(context: Context, prefs: PrefsWrapper): MapMode {
         val tag = prefs.getString("mapmode", "google")
-        val available = modes(context).filter { it.isAvailable(context) }
-        return available.firstOrNull { it.tag == tag } ?: available.first()
+        val available = modes().filter { it.isAvailable(context) }
+        return available.firstOrNull { it.tag == tag } ?: available.firstOrNull() ?: mapLibre
     }
 
     @JvmStatic
@@ -72,5 +71,5 @@ object MapModes {
 
     @JvmStatic
     fun fromMenuItem(context: Context, item: MenuItem): MapMode? =
-        modes(context).firstOrNull { it.menuId == item.itemId }
+        modes().firstOrNull { it.menuId == item.itemId }
 }

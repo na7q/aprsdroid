@@ -14,7 +14,7 @@ android {
     sourceSets.main.res.srcDirs = [rootProject.file('res')]
 
     defaultConfig {
-        minSdkVersion 14
+        minSdkVersion 21
         resValue 'string', 'build_version', rootProject.build_version
     }
 }
@@ -31,6 +31,10 @@ dependencies {
     compileOnly files(rootProject.file('libs/mapsforge-map-0.3.0-jar-with-dependencies.jar'))
     implementation 'com.google.android.gms:play-services-maps:17.0.0'
     implementation 'com.google.maps.android:android-maps-utils:0.5'
+    implementation('com.squareup.okhttp3:okhttp:4.12.0') {
+        exclude group: 'com.squareup.okio', module: 'okio'
+    }
+    compileOnly 'com.squareup.okio:okio-jvm:3.6.0'
     implementation('org.maplibre.gl:android-sdk:11.8.8') {
         exclude group: 'androidx.fragment', module: 'fragment'
         exclude group: 'androidx.core', module: 'core-ktx'

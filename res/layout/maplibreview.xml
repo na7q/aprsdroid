@@ -25,5 +25,19 @@
         android:textColor="#212121"
         android:textSize="14sp"
         android:visibility="gone" />
+    <TextView
+        android:id="@+id/maplibre_osm_attribution"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="68dp"
+        android:background="#DDFFFFFF"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:text="@string/map_osm_attribution"
+        android:textColor="#212121"
+        android:textSize="11sp"
+        android:visibility="gone" />
     <include layout="@layout/mapcontrols" />
 </FrameLayout>

@@ -104,7 +104,7 @@ internal class MapControllerUi(
         menu.setGroupVisible(R.id.menu_options, !tracking)
         val modes = menu.findItem(R.id.overlays).subMenu ?: return true
         val current = MapModes.defaultMapMode(activity, prefs)
-        for (mode in MapModes.modes(activity)) {
+        for (mode in MapModes.modes()) {
             val item = modes.findItem(mode.menuId) ?: modes.add(R.id.mapmodes, mode.menuId, 0, null as CharSequence?)
             item.isCheckable = true
             if (mode == current) item.isChecked = true

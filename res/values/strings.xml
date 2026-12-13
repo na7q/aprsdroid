@@ -163,6 +163,7 @@
 <string name="map_maplibre_offline_failed">Unable to open the offline map. Select a readable Mapsforge .map or raster PNG/JPG .mbtiles file.</string>
 <string name="map_maplibre_style_failed">Unable to load the MapLibre basemap. Check your connection or select another map.</string>
 <string name="map_osm">OpenStreetMap.org</string>
+<string name="map_osm_attribution">© OpenStreetMap contributors</string>
 <!-- intended use is in map style menu: "file name of offline map (Offline)" -->
 <string name="map_offline"> %s (Offline)</string>
 <string name="map_objects">APRS Objects</string>

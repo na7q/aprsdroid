@@ -4,7 +4,6 @@
 	package="org.aprsdroid.app"
 	android:installLocation="auto">
 
-    <uses-sdk tools:overrideLibrary="org.maplibre.android,org.maplibre.android.gestures" />
     <uses-feature android:glEsVersion="0x00030000" android:required="false" tools:replace="android:required" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -140,18 +139,16 @@
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		android:theme="@style/MapViewTheme" />
-	<activity android:name=".MapAct" android:label="@string/app_map"
-		android:launchMode="singleTop"
-		android:parentActivityName=".HubActivity"
-		android:configChanges="orientation|keyboardHidden|screenSize"
-		android:theme="@style/MapViewTheme"
-		android:exported="true"
-		>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-		<category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-	</activity>
+	<!-- Keep old external map shortcuts pointed at the current viewer. -->
+	<activity-alias android:name=".MapAct"
+		android:targetActivity=".MapLibreAct"
+		android:label="@string/app_map"
+		android:exported="true">
+		<intent-filter>
+			<action android:name="android.intent.action.MAIN" />
+			<category android:name="android.intent.category.DEFAULT" />
+		</intent-filter>
+	</activity-alias>
 	<activity android:name=".ProfileImportActivity" android:label="@string/profile_import_activity"
 		android:exported="true">
 	    <intent-filter>

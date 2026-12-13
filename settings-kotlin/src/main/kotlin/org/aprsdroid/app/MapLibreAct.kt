@@ -13,10 +13,16 @@ import android.net.ConnectivityManager
 import android.os.Bundle
 import org.aprsdroid.app.settings.R
 import org.aprsdroid.app.MapControllerUi.Station
+import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -38,7 +44,10 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 class MapLibreAct : MapScreen() {
-    private val styleUrl = "https://tiles.openfreemap.org/styles/liberty"
+    private lateinit var downloads: OfflineMapDownloads
+    private var downloadDialog: AlertDialog? = null
+    private var downloadProgressBar: ProgressBar? = null
+    private var downloadProgressLabel: TextView? = null
     private val emptyStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#eee"}}]}"""
     private val dataSource = "aprs-station-data"
     private lateinit var mapView: MapView
@@ -51,11 +60,12 @@ class MapLibreAct : MapScreen() {
     private var zoomToStation = false
     private var usingEmptyStyle = false
     private var offlineTiles: OfflineRasterTiles? = null
-    private var mapPreferences: String? = null
+    private var mapPreferences: Pair<String, Boolean>? = null
     private val zoomLevel by lazy { findViewById<TextView>(R.id.maplibre_zoom_level) }
+    private val osmAttribution by lazy { findViewById<TextView>(R.id.maplibre_osm_attribution) }
     private var displayedZoom = -1
     private val loading by lazy { findViewById<View>(R.id.loading) }
-    private val styleTimeout = Runnable { loadFallback(true) }
+    private val styleTimeout = Runnable { loadFallback(isOnline()) }
     override val loadMovementHistory = true
 
     override fun onCreate(savedState: Bundle?) {
@@ -69,10 +79,11 @@ class MapLibreAct : MapScreen() {
             return
         }
         MapLibre.getInstance(this)
+        downloads = OfflineMapDownloads.INSTANCE
         setContentView(R.layout.maplibreview)
         mapView = findViewById(R.id.mapview)
         mapView.onCreate(savedState)
-        mapView.addOnDidFailLoadingMapListener { loadFallback(true) }
+        mapView.addOnDidFailLoadingMapListener { loadFallback(isOnline()) }
         mapView.getMapAsync { ready ->
             if (isFinishing) return@getMapAsync
             map = ready
@@ -108,28 +119,25 @@ class MapLibreAct : MapScreen() {
         }
     }
 
+    private fun usesOpenStreetMap() = prefs.getString("mapmode", "maplibre") == "osm"
+
     private fun reloadBasemap() {
         val ready = map ?: return
         val path = if (prefs.isOfflineMap()) prefs.getTilePath() else ""
-        if (path == mapPreferences) return
-        mapPreferences = path
+        val selection = path to usesOpenStreetMap()
+        if (selection == mapPreferences) return
+        mapPreferences = selection
         mapView.removeCallbacks(styleTimeout)
         style = null
         usingEmptyStyle = false
+        osmAttribution.visibility = View.GONE
         closeOfflineTiles()
         if (path.isNotEmpty()) {
             try {
                 val tiles = OfflineRasterTiles.open(path)
                 offlineTiles = tiles
-                val local = JSONObject(emptyStyle)
-                local.getJSONObject("sources").put("offline-aprs", JSONObject()
-                    .put("type", "raster").put("tileSize", 256).put("maxzoom", tiles.maxZoom())
-                    .put("tiles", JSONArray().put(tiles.url())))
-                local.getJSONArray("layers").put(JSONObject()
-                    .put("id", "offline-basemap").put("type", "raster").put("source", "offline-aprs")
-                    .put("paint", JSONObject().put("raster-fade-duration", 0)))
                 MapLibre.setConnected(true)
-                ready.setStyle(Style.Builder().fromJson(local.toString()), ::onStyleLoaded)
+                ready.setStyle(rasterBasemap(tiles.url(), tiles.maxZoom()), ::onStyleLoaded)
                 return
             } catch (error: Exception) {
                 Log.w("MapLibreAct", "Could not open offline map", error)
@@ -137,17 +145,230 @@ class MapLibreAct : MapScreen() {
                 Toast.makeText(this, R.string.map_maplibre_offline_failed, Toast.LENGTH_LONG).show()
             }
         }
+        if (selection.second) {
+            osmAttribution.visibility = View.VISIBLE
+            ready.setStyle(rasterBasemap(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19,
+                """<a href="https://www.openstreetmap.org/copyright">${getString(R.string.map_osm_attribution)}</a>"""
+            ), ::onStyleLoaded)
+            return
+        }
+        // MapLibre can load the URL from its offline database when the network is unavailable.
+        mapView.postDelayed(styleTimeout, if (isOnline()) 12000 else 4000)
+        ready.setStyle(Style.Builder().fromUri(OfflineMapDownloads.STYLE_URL), ::onStyleLoaded)
+    }
+
+    private fun rasterBasemap(url: String, maxZoom: Int, attribution: String? = null): Style.Builder {
+        val basemap = JSONObject(emptyStyle)
+        val raster = JSONObject().put("type", "raster").put("tileSize", 256).put("maxzoom", maxZoom)
+            .put("tiles", JSONArray().put(url))
+        if (attribution != null) raster.put("attribution", attribution)
+        basemap.getJSONObject("sources").put("raster-basemap", raster)
+        basemap.getJSONArray("layers").put(JSONObject()
+            .put("id", "raster-basemap").put("type", "raster").put("source", "raster-basemap")
+            .put("paint", JSONObject().put("raster-fade-duration", 0)))
+        return Style.Builder().fromJson(basemap.toString())
+    }
+
+    private fun isOnline(): Boolean {
         val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (connectivity.activeNetworkInfo?.isConnected == true) {
-            mapView.postDelayed(styleTimeout, 12000)
-            ready.setStyle(Style.Builder().fromUri(styleUrl), ::onStyleLoaded)
-        } else loadFallback(false)
+        return connectivity.activeNetworkInfo?.isConnected == true
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val created = super.onCreateOptionsMenu(menu)
+        if (!isCoordinateChooser) menu.add(Menu.NONE, R.id.map_downloads, Menu.NONE, R.string.map_downloads)
+        return created
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId != R.id.map_downloads) return super.onOptionsItemSelected(item)
+        showOfflineMaps()
+        return true
+    }
+
+    private fun showOfflineMaps() {
+        downloads.list(this, object : OfflineMapDownloads.ListCallback {
+            override fun listed(saved: List<OfflineMapDownloads.SavedArea>) {
+                if (isFinishing || isDestroyed) return
+                val entries = listOf(getString(if (downloads.isBusy) R.string.map_download_progress_title
+                    else R.string.map_download_area)) + saved.map { it.name }
+                offlineDialog().setTitle(R.string.map_downloads)
+                    .setItems(entries.toTypedArray()) { _, which ->
+                        if (which == 0) {
+                            if (downloads.isBusy) showDownloadProgress() else chooseDownloadZoom()
+                        } else showSavedMap(saved[which - 1])
+                    }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+
+            override fun failed(error: String?) = downloadError(error)
+        })
+    }
+
+    private fun chooseDownloadZoom() {
+        val ready = map ?: return
+        if (offlineTiles != null || usesOpenStreetMap() || !isOnline()) {
+            Toast.makeText(this, R.string.map_download_online, Toast.LENGTH_LONG).show()
+            return
+        }
+        val area = OfflineMapDownloads.visibleArea(ready)
+        val current = floor(MapLibreGeometry.cameraPosition(ready)?.get(2) ?: return).toInt().coerceIn(0, OfflineMapDownloads.MAX_VIEW_ZOOM)
+        val min = (current - 2).coerceIn(0, OfflineMapDownloads.MAX_TILE_ZOOM)
+        val levels = if (area == null) emptyList() else (current..OfflineMapDownloads.MAX_VIEW_ZOOM)
+            .takeWhile { OfflineMapDownloads.tileCount(area, min, it) <= OfflineMapDownloads.MAX_TILES }
+        if (area == null || levels.isEmpty()) {
+            Toast.makeText(this, R.string.map_download_smaller, Toast.LENGTH_LONG).show()
+            return
+        }
+        val options = levels.map { zoom ->
+            val tiles = OfflineMapDownloads.tileCount(area, min, zoom)
+            if (zoom <= OfflineMapDownloads.MAX_TILE_ZOOM) getString(R.string.map_download_detail, min, zoom, tiles)
+            else getString(R.string.map_download_detail_overzoom, zoom, min, OfflineMapDownloads.MAX_TILE_ZOOM, tiles)
+        }
+        val suggestedZoom = minOf(current + 2, OfflineMapDownloads.MAX_TILE_ZOOM).coerceIn(current, levels.last())
+        var selected = levels.indexOf(suggestedZoom)
+        offlineDialog().setTitle(R.string.map_download_area)
+            .setSingleChoiceItems(options.toTypedArray(), selected) { _, which -> selected = which }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.map_download_next) { _, _ -> nameDownload(area, min, levels[selected]) }.show()
+    }
+
+    private fun offlineDialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+
+    private fun downloadPanel(context: Context) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val inset = (24 * metrics.density).roundToInt()
+        setPadding(inset, inset / 2, inset, inset / 2)
+    }
+
+    private fun nameDownload(area: OfflineMapDownloads.Area, min: Int, max: Int) {
+        val defaultName = getString(R.string.map_download_name, area.latitude, area.longitude, min, max)
+        editAreaName(defaultName, R.string.map_download_name_title, R.string.map_download_start) { name ->
+            downloads.start(this, area, min, max, metrics.density, name)
+            showDownloadProgress()
+        }
+    }
+
+    private fun editAreaName(initial: String, title: Int, action: Int, onSave: (String) -> Unit) {
+        val dialog = offlineDialog().setTitle(title)
+        val name = EditText(dialog.context).apply {
+            isSingleLine = true
+            setText(initial)
+            selectAll()
+        }
+        dialog.setView(downloadPanel(dialog.context).apply { addView(name) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(action) { _, _ -> onSave(name.text.toString().trim().ifEmpty { initial }) }
+            .show()
+    }
+
+    private fun showDownloadProgress() {
+        if (!downloads.isBusy) return
+        val dialog = offlineDialog().setTitle(R.string.map_download_progress_title)
+        val panel = downloadPanel(dialog.context)
+        downloadProgressBar = ProgressBar(dialog.context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            panel.addView(this)
+        }
+        downloadProgressLabel = TextView(dialog.context).apply {
+            setPadding(0, (8 * metrics.density).roundToInt(), 0, 0)
+            panel.addView(this)
+        }
+        updateDownloadProgress()
+        downloadDialog = dialog.setView(panel)
+            .setNegativeButton(R.string.map_download_cancel) { _, _ -> downloads.cancel() }
+            .setPositiveButton(R.string.map_download_hide, null)
+            .show().apply {
+                setOnDismissListener {
+                    downloadDialog = null
+                    downloadProgressBar = null
+                    downloadProgressLabel = null
+                }
+            }
+    }
+
+    private fun updateDownloadProgress() {
+        val total = downloads.requiredResources()
+        val completed = if (downloads.hasProgress()) downloads.completedResources() else 0
+        val percent = if (total > 0) (100.0 * completed / total).toInt().coerceIn(0, 100) else 0
+        downloadProgressBar?.apply {
+            isIndeterminate = total == 0L
+            progress = percent
+        }
+        val summary = if (downloads.hasProgress()) getString(R.string.map_download_progress, downloads.completedTiles(),
+            Formatter.formatShortFileSize(this, downloads.completedBytes())) else getString(R.string.map_download_preparing)
+        val lines = mutableListOf(summary)
+        if (total > 0) lines.add(getString(R.string.map_download_remaining, percent, (total - completed).coerceAtLeast(0)))
+        if (downloads.isRetrying) lines.add(getString(R.string.map_download_retrying))
+        downloadProgressLabel?.text = lines.joinToString("\n")
+    }
+
+    private fun downloadError(error: String?) {
+        Log.w("MapLibreAct", error ?: "Unknown offline map error")
+        if (!isFinishing && !isDestroyed) {
+            Toast.makeText(this, R.string.map_download_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showSavedMap(area: OfflineMapDownloads.SavedArea) {
+        area.status(object : OfflineMapDownloads.StatusCallback {
+            override fun loaded(complete: Boolean, bytes: Long) {
+                if (isFinishing || isDestroyed) return
+                val dialog = offlineDialog().setTitle(area.name)
+                val rename = android.widget.Button(dialog.context).apply { setText(R.string.map_download_rename) }
+                val panel = downloadPanel(dialog.context).apply {
+                    addView(TextView(context).apply {
+                        text = if (complete) Formatter.formatShortFileSize(context, bytes)
+                            else getString(R.string.map_download_incomplete)
+                    })
+                    addView(rename)
+                }
+                dialog.setView(panel)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNeutralButton(R.string.map_download_delete) { _, _ -> deleteSavedMap(area) }
+                if (complete && offlineTiles == null) {
+                    dialog.setPositiveButton(R.string.map_download_show) { _, _ ->
+                        if (targetcall.isNotEmpty()) {
+                            stopFollowStation()
+                            reloadMap()
+                        }
+                        map?.let(area::show)
+                        val switchBasemap = usesOpenStreetMap()
+                        if (switchBasemap) {
+                            MapModes.setDefault(prefs, "maplibre")
+                            invalidateOptionsMenu()
+                        }
+                        if (switchBasemap || usingEmptyStyle) {
+                            mapPreferences = null
+                            reloadBasemap()
+                        }
+                    }
+                }
+                val shown = dialog.show()
+                rename.setOnClickListener {
+                    shown.dismiss()
+                    editAreaName(area.name, R.string.map_download_rename, R.string.map_download_save) { name ->
+                        area.rename(name) { error -> downloadError(error) }
+                    }
+                }
+            }
+
+            override fun failed(error: String?) = downloadError(error)
+        })
+    }
+
+    private fun deleteSavedMap(area: OfflineMapDownloads.SavedArea) {
+        offlineDialog().setMessage(getString(R.string.map_download_confirm_delete, area.name))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.map_download_delete) { _, _ -> area.delete { error -> downloadError(error) } }
+            .show()
     }
 
     private fun loadFallback(showMessage: Boolean) {
         val ready = map ?: return
         if (style != null || usingEmptyStyle || isFinishing) return
         usingEmptyStyle = true
+        osmAttribution.visibility = View.GONE
         mapView.removeCallbacks(styleTimeout)
         if (showMessage) Toast.makeText(this, R.string.map_maplibre_style_failed, Toast.LENGTH_LONG).show()
         ready.setStyle(Style.Builder().fromJson(emptyStyle), ::onStyleLoaded)
@@ -278,7 +499,8 @@ class MapLibreAct : MapScreen() {
     }
 
     override fun setMapMode(mode: MapMode) {
-        if (mode.activityClassName != MapLibreAct::class.java.name) super.setMapMode(mode)
+        if (mode.activityClassName == MapLibreAct::class.java.name) reloadBasemap()
+        else super.setMapMode(mode)
     }
 
     override fun loadMapViewPosition(lat: Float, lon: Float, zoom: Float) {
@@ -328,8 +550,18 @@ class MapLibreAct : MapScreen() {
         ui.setKeepScreenOn()
         ui.setVolumeControls()
         mapView.onResume()
+        downloads.setListener { complete, error ->
+            if (downloads.isBusy) updateDownloadProgress()
+            else {
+                downloadDialog?.dismiss()
+                downloadDialog = null
+                error?.let(::downloadError)
+                if (complete) Toast.makeText(this, R.string.map_download_complete, Toast.LENGTH_SHORT).show()
+            }
+        }
         updateCameraReadouts()
         if (map != null) {
+            if (usingEmptyStyle && isOnline()) mapPreferences = null
             reloadBasemap()
             reloadMap()
         }
@@ -338,7 +570,12 @@ class MapLibreAct : MapScreen() {
         map?.let(MapLibreGeometry::cameraPosition)?.let {
             saveMapViewPosition(it[0].toFloat(), it[1].toFloat(), it[2].toFloat())
         }
-        if (::mapView.isInitialized) mapView.onPause()
+        if (::mapView.isInitialized) {
+            downloads.setListener(null)
+            downloadDialog?.dismiss()
+            downloadDialog = null
+            mapView.onPause()
+        }
         super.onPause()
     }
     override fun onStop() {
