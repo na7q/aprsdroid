@@ -67,6 +67,8 @@ class AprsService : Service(), PacketServiceHost {
     override fun createRadioBackend(name: String, prefs: PrefsWrapper): PacketBackend = when (name) {
         "afsk300" -> Afsk300Uploader(this, prefs, false)
         "varahf" -> VaraHfUploader(this, prefs, false)
+        "afsk300.trusdx" -> TruSdxUploader(this) { openAfsk300Modem(prefs) }
+        "varahf.trusdx" -> TruSdxUploader(this, ::openVaraHfModem)
         "afsk300.digirig" -> Afsk300Uploader(this, prefs, true)
         "varahf.digirig" -> VaraHfUploader(this, prefs, true)
         "vox" -> AfskUploader(this, prefs)
@@ -123,7 +125,10 @@ class AprsService : Service(), PacketServiceHost {
         }
     }
 
-    private fun foreground(text: String) = ServiceNotifier.start(this, text, prefs.getProto() == "varahf")
+    private fun foreground(text: String) {
+        val recordAudio = prefs.getProto() == "varahf" && prefs.getString("varahf.ptt", "vox") != "trusdx"
+        ServiceNotifier.start(this, text, recordAudio)
+    }
     private fun toastStart(id: Int) = showToast(getString(id, prefs.getLocationSourceName(), prefs.getBackendName()))
     private fun showToast(text: String) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

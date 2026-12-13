@@ -23,31 +23,57 @@ interface VoxPacketModem {
 
 class VaraHfUploader(host: PacketServiceHost, prefs: PrefsWrapper, digiRig: Boolean) :
     VoxAudioUploader(host, prefs, "VARA HF", digiRig) {
-    override fun openModem(): VoxPacketModem {
-        val receiver = VaraHfModem.create()
-        return object : VoxPacketModem {
-            override fun encode(frame: ByteArray): ShortArray = VaraHfModem.encode(frame)
-            override fun receive(pcm: ShortArray) = VaraHfModem.receive(receiver, pcm)
-            override fun nextPacket(): ByteArray? = VaraHfModem.nextPacket(receiver)
-            override fun reset() = VaraHfModem.reset(receiver)
-            override fun close() = VaraHfModem.destroy(receiver)
+    override fun openModem(): VoxPacketModem = openVaraHfModem()
+}
+
+internal fun openVaraHfModem(): VoxPacketModem {
+    val receiver = VaraHfModem.create()
+    return object : VoxPacketModem {
+        // JNI consumes exactly 480 samples at 48 kHz per call. USB audio can
+        // arrive in smaller or larger chunks after resampling.
+        private val block = ShortArray(480)
+        private var filled = 0
+
+        override fun encode(frame: ByteArray): ShortArray = VaraHfModem.encode(frame)
+
+        override fun receive(pcm: ShortArray) {
+            var offset = 0
+            while (offset < pcm.size) {
+                val count = minOf(block.size - filled, pcm.size - offset)
+                pcm.copyInto(block, filled, offset, offset + count)
+                offset += count
+                filled += count
+                if (filled == block.size) {
+                    VaraHfModem.receive(receiver, block)
+                    filled = 0
+                }
+            }
         }
+
+        override fun nextPacket(): ByteArray? = VaraHfModem.nextPacket(receiver)
+        override fun reset() {
+            filled = 0
+            VaraHfModem.reset(receiver)
+        }
+        override fun close() = VaraHfModem.destroy(receiver)
     }
 }
 
 class Afsk300Uploader(host: PacketServiceHost, private val prefs: PrefsWrapper, digiRig: Boolean) :
     VoxAudioUploader(host, prefs, "AFSK 300", digiRig) {
-    override fun openModem(): VoxPacketModem = object : VoxPacketModem {
-        private val modem = Afsk300Modem()
+    override fun openModem(): VoxPacketModem = openAfsk300Modem(prefs)
+}
 
-        override fun encode(frame: ByteArray): ShortArray =
-            Afsk300Modem.encode(frame, prefs.getStringInt("afsk300.prefix", 500))
+internal fun openAfsk300Modem(prefs: PrefsWrapper): VoxPacketModem = object : VoxPacketModem {
+    private val modem = Afsk300Modem()
 
-        override fun receive(pcm: ShortArray) = modem.receive(pcm)
-        override fun nextPacket(): ByteArray? = modem.nextPacket()
-        override fun reset() = modem.reset()
-        override fun close() {}
-    }
+    override fun encode(frame: ByteArray): ShortArray =
+        Afsk300Modem.encode(frame, prefs.getStringInt("afsk300.prefix", 500))
+
+    override fun receive(pcm: ShortArray) = modem.receive(pcm)
+    override fun nextPacket(): ByteArray? = modem.nextPacket()
+    override fun reset() = modem.reset()
+    override fun close() {}
 }
 
 @Suppress("DEPRECATION")

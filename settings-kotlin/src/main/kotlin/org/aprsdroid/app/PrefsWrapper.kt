@@ -86,7 +86,7 @@ class PrefsWrapper(private val context: Context) {
             "afsk" -> getListItemName(link, ConnectionTypes.DEFAULT_CONNECTION,
                 R.array.p_afsk_ev, R.array.p_afsk_e)
             "afsk300.ptt", "varahf.ptt" ->
-                getListItemName(link, "vox", R.array.p_afsk_ev, R.array.p_afsk_e)
+                getListItemName(link, "vox", R.array.p_hf_ptt_ev, R.array.p_hf_ptt_e)
             "aprsis" -> getListItemName(link, ConnectionTypes.DEFAULT_CONNECTION,
                 R.array.p_aprsis_ev, R.array.p_aprsis_e)
             "link" -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

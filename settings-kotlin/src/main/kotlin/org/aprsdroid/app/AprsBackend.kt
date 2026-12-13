@@ -31,6 +31,8 @@ object AprsBackend {
         BackendInfo("http", R.xml.backend_http, PASSCODE_REQUIRED),
         BackendInfo("afsk300", 0, permissions = audio),
         BackendInfo("varahf", 0, permissions = audio),
+        BackendInfo("afsk300.trusdx", 0),
+        BackendInfo("varahf.trusdx", 0),
         BackendInfo("afsk300.digirig", R.xml.backend_digirig, permissions = audio),
         BackendInfo("varahf.digirig", R.xml.backend_digirig, permissions = audio),
         BackendInfo("vox", 0, permissions = audio),
@@ -61,8 +63,11 @@ object AprsBackend {
         val protocol = prefs.getProto()
         val key = ConnectionTypes.linkPreference(protocol)
         val name = when (key) {
-            "afsk300.ptt", "varahf.ptt" ->
-                if (prefs.getString(key, "vox") == "digirig") "$protocol.digirig" else protocol
+            "afsk300.ptt", "varahf.ptt" -> when (prefs.getString(key, "vox")) {
+                "trusdx" -> "$protocol.trusdx"
+                "digirig" -> "$protocol.digirig"
+                else -> protocol
+            }
             else -> prefs.getString(key, ConnectionTypes.DEFAULT_LINK)
         }
         return backends[name] ?: backends.getValue(DEFAULT_CONNTYPE)
