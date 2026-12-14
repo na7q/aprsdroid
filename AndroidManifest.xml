@@ -73,6 +73,7 @@
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
 	<activity android:name=".StationActivity" android:label="@string/app_sta"
+		android:theme="@style/BlackBackgroundTheme"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
