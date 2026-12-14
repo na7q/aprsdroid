@@ -1,6 +1,5 @@
 package org.aprsdroid.app
 
-import android.app.AlertDialog
 import android.app.ListActivity
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -21,6 +20,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.Window
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import android.widget.Button
@@ -283,7 +283,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.conversations)
         registerForContextMenu(listView)
-        findViewById<View>(R.id.new_conversation).setOnClickListener { newConversation() }
+        findViewById<View>(R.id.new_conversation).setOnClickListener { ui.openNewMessage() }
         onStartLoading()
         listAdapter = conversations
         listView.isTextFilterEnabled = true
@@ -302,16 +302,6 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
         ui.openMessaging((list.getItemAtPosition(position) as Cursor).getString(Message.COLUMN_CALL))
     }
-
-    private fun newConversation() {
-        val view = layoutInflater.inflate(R.layout.new_message_view, null, false)
-        val call = view.findViewById(R.id.callsign) as EditText
-        val message = view.findViewById(R.id.message) as EditText
-        call.filters = arrayOf(InputFilter.AllCaps())
-        AlertDialog.Builder(this).setTitle(R.string.msg_send_new).setView(view)
-            .setPositiveButton(android.R.string.ok) { _, _ -> ui.openMessageSend(call.text.toString(), message.text.toString()) }
-            .setNegativeButton(android.R.string.cancel, null).show()
-    }
 }
 
 @Suppress("DEPRECATION")
@@ -321,13 +311,31 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val input by lazy { findViewById(R.id.msginput) as EditText }
     private val send by lazy { findViewById<View>(R.id.msgsend) }
     private val count by lazy { findViewById(R.id.message_count) as TextView }
+    private val recipient by lazy { findViewById(R.id.message_recipient) as EditText }
+    private val composing get() = targetCall.isEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.message_act)
-        listView.setOnCreateContextMenuListener(this)
-        onStartLoading()
-        listAdapter = messages
+        if (composing) {
+            findViewById<View>(R.id.message_recipient_row).visibility = View.VISIBLE
+            recipient.filters = arrayOf(InputFilter.AllCaps(), *recipient.filters)
+            recipient.addTextChangedListener(this)
+            recipient.setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_NEXT) {
+                    input.requestFocus()
+                    true
+                } else false
+            }
+            actionBar?.setDisplayHomeAsUpEnabled(true)
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+            if (savedInstanceState == null) recipient.requestFocus()
+        } else {
+            listView.setOnCreateContextMenuListener(this)
+            onStartLoading()
+            listAdapter = messages
+        }
         input.addTextChangedListener(this)
         afterTextChanged(input.text)
         input.setOnEditorActionListener { _, action, event ->
@@ -343,27 +351,47 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             } else false
         }
         send.setOnClickListener { sendMessage(input.text.toString()) }
-        if (savedInstanceState == null) intent.getStringExtra("message")?.let { sendMessage(it) }
+        if (!composing && savedInstanceState == null) intent.getStringExtra("message")?.let { sendMessage(it) }
     }
 
     override fun onResume() {
         super.onResume()
-        ServiceNotifier.cancelMessage(this, targetCall)
-        messages.setThreadVisible(true)
+        if (composing) {
+            setTitle(R.string.msg_new_conversation)
+        } else {
+            ServiceNotifier.cancelMessage(this, targetCall)
+            messages.setThreadVisible(true)
+        }
+    }
+
+    override fun onConfigurationChanged(configuration: Configuration) {
+        super.onConfigurationChanged(configuration)
+        if (composing) setTitle(R.string.msg_new_conversation)
     }
 
     override fun onPause() {
-        messages.setThreadVisible(false)
+        if (!composing) messages.setThreadVisible(false)
         super.onPause()
     }
 
     override fun onDestroy() {
-        messages.onDestroy()
+        if (!composing) messages.onDestroy()
         super.onDestroy()
     }
 
+    override fun onCreateOptionsMenu(menu: Menu): Boolean =
+        !composing && super.onCreateOptionsMenu(menu)
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (composing && item.itemId == android.R.id.home) {
+            finish()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(R.id.message).isVisible = false
+        menu.findItem(R.id.message)?.isVisible = false
         return true
     }
 
@@ -403,24 +431,33 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     private fun sendMessage(text: String) {
         if (text.isEmpty()) return
+        val destination = if (composing) recipient.text.toString() else targetCall
+        if (destination.isEmpty()) {
+            recipient.requestFocus()
+            return
+        }
         input.text.clear()
         database.addMessage(ContentValues().apply {
             put(Message.TS, System.currentTimeMillis())
             put(Message.RETRYCNT, 0)
-            put(Message.CALL, targetCall)
-            if (!prefs.getBoolean("p.msgidoff", false)) put(Message.MSGID, database.createMsgId(targetCall))
+            put(Message.CALL, destination)
+            if (!prefs.getBoolean("p.msgidoff", false)) put(Message.MSGID, database.createMsgId(destination))
             put(Message.TYPE, Message.TYPE_OUT_NEW)
             put(Message.TEXT, text)
         })
-        ui.sendMessageBroadcast(targetCall, text)
+        ui.sendMessageBroadcast(destination, text)
         sendBroadcast(AprsService.MSG_PRIV_INTENT)
         if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
+        if (composing) {
+            ui.openMessaging(destination)
+            finish()
+        }
     }
 
     override fun afterTextChanged(text: Editable?) {
-        send.isEnabled = !text.isNullOrEmpty()
+        send.isEnabled = input.text.isNotEmpty() && (!composing || recipient.text.isNotEmpty())
         send.alpha = if (send.isEnabled) 1f else 0.38f
-        count.text = getString(R.string.msg_character_count, text?.length ?: 0,
+        count.text = getString(R.string.msg_character_count, input.length(),
             resources.getInteger(R.integer.aprs_message_limit))
     }
     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}

@@ -187,11 +187,13 @@ class MapLibreAct : MapScreen() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val created = super.onCreateOptionsMenu(menu)
         if (!isCoordinateChooser) {
-            menu.add(Menu.NONE, R.id.map_downloads, Menu.NONE, R.string.map_downloads)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+            menu.findItem(R.id.age).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            menu.findItem(R.id.map_downloads).isVisible = true
+            menu.findItem(R.id.overlays).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
-        return super.onCreateOptionsMenu(menu)
+        return created
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

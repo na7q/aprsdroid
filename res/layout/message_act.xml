@@ -2,6 +2,25 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/message_act" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@android:color/black">
+    <LinearLayout android:id="@+id/message_recipient_row"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="16dp" android:paddingEnd="12dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:labelFor="@+id/message_recipient" android:text="@string/msg_recipient_label"
+                android:textColor="?android:attr/textColorSecondary" android:textSize="16sp" />
+            <EditText android:id="@id/message_recipient" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:layout_marginStart="8dp" android:hint="@string/p_callsign"
+                android:singleLine="true" android:maxLength="9" android:imeOptions="actionNext"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#28292D" />
+    </LinearLayout>
     <ListView android:id="@android:id/list"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:descendantFocusability="blocksDescendants" android:divider="@null"

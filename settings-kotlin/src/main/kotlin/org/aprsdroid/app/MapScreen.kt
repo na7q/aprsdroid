@@ -134,12 +134,14 @@ internal class MapControllerUi(
     fun getTargetCall() = activity.intent?.dataString.orEmpty()
     fun startFollowStation(call: String) {
         targetcall = call
-        ui.setLongTitle(R.string.app_map, call)
+        activity.setTitle(R.string.sta_map)
+        activity.actionBar?.subtitle = call
         activity.invalidateOptionsMenu()
     }
     fun stopFollowStation() {
         targetcall = ""
-        ui.setLongTitle(R.string.app_map, null)
+        activity.setTitle(R.string.sta_map)
+        activity.actionBar?.subtitle = null
         activity.invalidateOptionsMenu()
     }
     fun switchMapActivity() {

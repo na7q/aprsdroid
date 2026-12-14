@@ -1,4 +1,9 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:id="@id/map_downloads"
+		android:title="@string/map_downloads"
+		android:icon="@drawable/map_download_icon"
+		android:showAsAction="always"
+		android:visible="false" />
 	<item android:id="@+id/age"
 		android:title="@string/age"
 		android:alphabeticShortcut="a"

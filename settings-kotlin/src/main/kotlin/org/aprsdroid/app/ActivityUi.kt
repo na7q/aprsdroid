@@ -31,9 +31,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
     private fun toast(text: CharSequence?) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
     fun openDetails(call: String) = openStation(StationActivity::class.java, call)
     fun openMessaging(call: String) = openStation(MessageActivity::class.java, call)
-    fun openMessageSend(call: String, message: String) =
-        activity.startActivity(Intent(activity, MessageActivity::class.java)
-            .setData(Uri.parse(call)).putExtra("message", message))
+    fun openNewMessage() = activity.startActivity(Intent(activity, MessageActivity::class.java))
 
     private fun openStation(type: Class<*>, call: String) {
         activity.startActivity(Intent(activity, type).setData(Uri.parse(call)))

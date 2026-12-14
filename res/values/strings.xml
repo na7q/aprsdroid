@@ -616,6 +616,7 @@
 <string name="p_ptt_tail_summary">Extends PTT to ensure full packet TX</string>
 <string name="p_ptt_tail_entry">Enter the tail time [ms]</string>
 
+    <string name="msg_recipient_label">To</string>
     <string name="msg_new_conversation">New message</string>
     <string name="msg_send_action">Send</string>
     <string name="msg_character_count">%1$d / %2$d</string>

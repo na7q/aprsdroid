@@ -57,11 +57,13 @@
                 android:resource="@xml/device_filter" />
         </activity>
 	<activity android:name=".LogActivity" android:label="@string/app_log"
+		android:theme="@style/BlackBackgroundTheme"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
 	<activity android:name=".HubActivity" android:label="@string/app_hub"
+		android:theme="@style/BlackBackgroundTheme"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
@@ -80,61 +82,71 @@
 		android:alwaysRetainTaskState="true"
 		/>
 	<activity android:name=".PrefsAct" android:label="@string/app_prefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:parentActivityName=".HubActivity"
 		/>
 	<activity android:name=".BackendPrefs" android:label="@string/p__connection"
+		android:theme="@style/BlackBackgroundTheme"
 		android:parentActivityName=".PrefsAct"
 		/>
 	<activity android:name=".PrefSymbolAct" android:label="@string/p_symbol"
+		android:theme="@style/BlackBackgroundTheme"
 		android:parentActivityName=".PrefsAct"
 		/>
 	<activity android:name=".LocationPrefs" android:label="@string/p__location"
+		android:theme="@style/BlackBackgroundTheme"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		/>
 	<activity android:name=".DigiPrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__digipeating"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".IgatePrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__igating"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 				
 	<activity android:name=".CompressedPrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__location_compressed_settings"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 						
 	<activity android:name=".MessagingPrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__messaging"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".NotificationPrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__notification"
 		android:parentActivityName=".NotificationPrefs"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".PrivacyPrefs"
+		android:theme="@style/BlackBackgroundTheme"
 		android:label="@string/p__location"
 		android:parentActivityName=".PrivacyPrefs"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
-	<activity android:name=".GoogleMapAct" android:label="@string/app_map"
+	<activity android:name=".GoogleMapAct" android:label="@string/sta_map"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		android:theme="@style/MapViewTheme" >
 	</activity>
-	<activity android:name=".MapLibreAct" android:label="@string/app_map"
+	<activity android:name=".MapLibreAct" android:label="@string/sta_map"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
@@ -142,7 +154,7 @@
 	<!-- Keep old external map shortcuts pointed at the current viewer. -->
 	<activity-alias android:name=".MapAct"
 		android:targetActivity=".MapLibreAct"
-		android:label="@string/app_map"
+		android:label="@string/sta_map"
 		android:exported="true">
 		<intent-filter>
 			<action android:name="android.intent.action.MAIN" />

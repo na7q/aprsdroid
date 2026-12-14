@@ -4,6 +4,11 @@
 	    parent="@android:style/Theme.Holo">
 	<item name="android:textColor">@android:color/white</item>
     </style>
+    <style name="BlackBackgroundTheme" parent="@style/DefaultTheme">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+    </style>
+
     <style name="MapViewTheme"
            parent="@android:style/Theme.Holo">
 	<item name="android:windowActionBarOverlay">true</item>
