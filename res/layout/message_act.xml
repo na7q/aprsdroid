@@ -2,6 +2,21 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/message_act" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@android:color/black">
+    <LinearLayout android:id="@+id/message_contact_header"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="4dp" android:paddingBottom="4dp" android:visibility="gone">
+        <ImageButton android:id="@+id/message_contact_avatar"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:background="@drawable/message_avatar_background"
+            android:foreground="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/msg_contact_photo" />
+        <TextView android:id="@+id/message_contact_callsign"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="12dp" android:textSize="17sp"
+            android:textColor="?android:attr/textColorPrimary" />
+    </LinearLayout>
     <LinearLayout android:id="@+id/message_recipient_row"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:visibility="gone">

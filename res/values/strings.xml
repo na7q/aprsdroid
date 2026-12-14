@@ -616,6 +616,13 @@
 <string name="p_ptt_tail_summary">Extends PTT to ensure full packet TX</string>
 <string name="p_ptt_tail_entry">Enter the tail time [ms]</string>
 
+    <string name="msg_contact_photo">Contact photo</string>
+    <string name="msg_choose_contact_photo">Choose from contacts</string>
+    <string name="msg_remove_contact_photo">Remove photo</string>
+    <string name="msg_contact_photo_unavailable">Could not load the selected photo.</string>
+    <string name="msg_choose_gallery_photo">Choose from gallery</string>
+    <string name="msg_take_avatar_photo">Take photo</string>
+    <string name="msg_photo_app_unavailable">No app is available for this photo option.</string>
     <string name="msg_recipient_label">To</string>
     <string name="msg_new_conversation">New message</string>
     <string name="msg_send_action">Send</string>

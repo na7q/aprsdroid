@@ -1,6 +1,8 @@
 package org.aprsdroid.app
 
+import android.app.AlertDialog
 import android.app.ListActivity
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
@@ -8,8 +10,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.Cursor
+import android.graphics.Bitmap
 import android.graphics.PorterDuff
 import android.os.Bundle
+import android.provider.ContactsContract.Contacts
+import android.provider.MediaStore
 import android.text.ClipboardManager
 import android.text.Editable
 import android.text.InputFilter
@@ -25,8 +30,10 @@ import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.ListView
 import android.widget.Toast
+import java.io.IOException
 import org.aprsdroid.app.StorageDatabase.Message
 import org.aprsdroid.app.StorageDatabase.Post
 import org.aprsdroid.app.StorageDatabase.Station
@@ -312,6 +319,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val send by lazy { findViewById<View>(R.id.msgsend) }
     private val count by lazy { findViewById(R.id.message_count) as TextView }
     private val recipient by lazy { findViewById(R.id.message_recipient) as EditText }
+    private val avatar by lazy { findViewById<ImageView>(R.id.message_contact_avatar) }
     private val composing get() = targetCall.isEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -332,6 +340,9 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
             if (savedInstanceState == null) recipient.requestFocus()
         } else {
+            findViewById<View>(R.id.message_contact_header).visibility = View.VISIBLE
+            findViewById<TextView>(R.id.message_contact_callsign).text = targetCall
+            avatar.setOnClickListener { showContactPhotoOptions() }
             listView.setOnCreateContextMenuListener(this)
             onStartLoading()
             listAdapter = messages
@@ -359,6 +370,8 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         if (composing) {
             setTitle(R.string.msg_new_conversation)
         } else {
+            setThreadTitle()
+            MessageAvatars.bind(avatar, targetCall)
             ServiceNotifier.cancelMessage(this, targetCall)
             messages.setThreadVisible(true)
         }
@@ -366,7 +379,65 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
-        if (composing) setTitle(R.string.msg_new_conversation)
+        if (composing) setTitle(R.string.msg_new_conversation) else setThreadTitle()
+    }
+
+    private fun setThreadTitle() {
+        setTitle(R.string.app_messages)
+        actionBar?.subtitle = null
+    }
+
+    private fun showContactPhotoOptions() {
+        val sources = listOf(
+            Triple(R.string.msg_choose_contact_photo, PICK_CONTACT_PHOTO, Intent(Intent.ACTION_PICK, Contacts.CONTENT_URI)),
+            Triple(R.string.msg_choose_gallery_photo, PICK_GALLERY_PHOTO, Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }),
+            Triple(R.string.msg_take_avatar_photo, TAKE_AVATAR_PHOTO, Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+        )
+        val options = sources.map { getString(it.first) }.toMutableList()
+        if (MessageAvatars.photo(this, targetCall) != null) options.add(getString(R.string.msg_remove_contact_photo))
+        AlertDialog.Builder(this).setTitle(R.string.msg_contact_photo)
+            .setItems(options.toTypedArray()) { _, which ->
+                val source = sources.getOrNull(which)
+                if (source == null) {
+                    MessageAvatars.clear(this, targetCall)
+                    MessageAvatars.bind(avatar, targetCall)
+                } else {
+                    try {
+                        startActivityForResult(source.third, source.second)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(this, R.string.msg_photo_app_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (composing || resultCode != RESULT_OK) return
+        val saved = try {
+            when (requestCode) {
+                PICK_CONTACT_PHOTO -> data?.data?.let { MessageAvatars.saveContactPhoto(this, targetCall, it) }
+                PICK_GALLERY_PHOTO -> data?.data?.let { MessageAvatars.saveGalleryPhoto(this, targetCall, it) }
+                TAKE_AVATAR_PHOTO -> data?.getParcelableExtra<Bitmap>("data")
+                    ?.let { MessageAvatars.savePhoto(this, targetCall, it) }
+                else -> return
+            } == true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IOException) {
+            false
+        }
+        if (saved) MessageAvatars.bind(avatar, targetCall)
+        else Toast.makeText(this, R.string.msg_contact_photo_unavailable, Toast.LENGTH_SHORT).show()
+    }
+
+    private companion object {
+        const val PICK_CONTACT_PHOTO = 310
+        const val PICK_GALLERY_PHOTO = 311
+        const val TAKE_AVATAR_PHOTO = 312
     }
 
     override fun onPause() {

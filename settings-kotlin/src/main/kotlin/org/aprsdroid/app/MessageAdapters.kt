@@ -60,6 +60,7 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
         val timestamp = cursor.getLong(Message.COLUMN_TS)
         (view.findViewById(R.id.ts) as TextView).text = DateUtils.getRelativeTimeSpanString(context, timestamp)
         super.bindView(view, context, cursor)
+        MessageAvatars.bind(view.findViewById(R.id.conversation_avatar), cursor.getString(Message.COLUMN_CALL))
         val unread = cursor.getInt(cursor.getColumnIndexOrThrow(Message.UNREAD_COUNT))
         val weight = if (unread > 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         view.findViewById<TextView>(R.id.call).typeface = weight
