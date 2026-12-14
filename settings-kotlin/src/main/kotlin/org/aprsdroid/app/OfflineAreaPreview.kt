@@ -16,11 +16,9 @@ internal class OfflineAreaPreview(
     context: Context,
     private val snapshot: Bitmap?,
     private val aspect: Float,
-    selection: RectF?,
-    private val sections: List<FloatArray> = emptyList(),
-    private val completed: Set<Int> = emptySet()
+    selection: RectF
 ) : View(context) {
-    val selection = selection?.let(::RectF)
+    val selection = RectF(selection)
     private val start = RectF()
     private val image = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -51,8 +49,7 @@ internal class OfflineAreaPreview(
         paint.color = 0xff424242.toInt()
         canvas.drawRect(image, paint)
         snapshot?.let { canvas.drawBitmap(it, null, image, paint) }
-        selection?.let { drawSelection(canvas, it) }
-        sections.forEachIndexed { index, outline -> drawSection(canvas, index, outline) }
+        drawSelection(canvas, selection)
         canvas.restore()
     }
 
@@ -79,35 +76,8 @@ internal class OfflineAreaPreview(
         }
     }
 
-    private fun drawSection(canvas: Canvas, index: Int, outline: FloatArray) {
-        path.reset()
-        path.moveTo(px(outline[0]), py(outline[1]))
-        for (corner in 1..3) path.lineTo(px(outline[corner * 2]), py(outline[corner * 2 + 1]))
-        path.close()
-        paint.style = Paint.Style.FILL
-        paint.color = if (index in completed) 0x662e7d32 else 0x662b6cb0
-        canvas.drawPath(path, paint)
-        paint.color = Color.WHITE
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density
-        canvas.drawPath(path, paint)
-        val x = px((outline[0] + outline[2] + outline[4] + outline[6]) / 4)
-        val y = py((outline[1] + outline[3] + outline[5] + outline[7]) / 4)
-        val width = abs(px(outline[0]) - px(outline[2]))
-        val height = abs(py(outline[1]) - py(outline[7]))
-        paint.style = Paint.Style.FILL
-        if (min(width, height) >= 16 * density) {
-            paint.color = 0xff17385c.toInt()
-            canvas.drawCircle(x, y, 8 * density, paint)
-            paint.color = Color.WHITE
-            paint.textSize = 10 * density
-            paint.textAlign = Paint.Align.CENTER
-            canvas.drawText((index + 1).toString(), x, y + 3.5f * density, paint)
-        }
-    }
-
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val rect = selection ?: return false
+        val rect = selection
         if (image.isEmpty) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

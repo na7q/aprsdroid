@@ -1,6 +1,7 @@
 package org.aprsdroid.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.PointF;
 import android.graphics.RectF;
 import android.util.Log;
@@ -15,6 +16,9 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Set;
 
 import okhttp3.Dispatcher;
@@ -37,7 +41,6 @@ import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition;
 final class OfflineMapDownloads {
     static final String STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
     static final int MAX_TILE_ZOOM = 14;
-    static final int MAX_VIEW_ZOOM = 22;
     static final long MAX_TILES = 3000;
     private static final long MAX_BYTES = 49_000_000;
     private static final int MAX_SECTIONS = 256;
@@ -76,43 +79,85 @@ final class OfflineMapDownloads {
         }
     }
 
+    private static final String GROUP_PREFIX = "APRSdroid offline area v1";
+
+    private static String[] groupMetadata(String metadata) {
+        String[] fields = metadata.split("\n", 4);
+        return fields.length == 4 && GROUP_PREFIX.equals(fields[0]) ? fields : null;
+    }
+
     static final class SavedArea {
-        private final OfflineRegion region;
+        private final List<OfflineRegion> regions = new ArrayList<>();
+        private final SharedPreferences names;
+        private final String groupId;
+        private final int expectedSections;
         final String name;
 
-        private SavedArea(OfflineRegion region) {
-            this.region = region;
-            name = new String(region.getMetadata(), StandardCharsets.UTF_8);
+        private SavedArea(SharedPreferences names, String metadata, String[] group) {
+            this.names = names;
+            groupId = group == null ? null : group[1];
+            expectedSections = group == null ? 1 : Integer.parseInt(group[2]);
+            name = groupId == null ? metadata : names.getString(groupId, group[3]);
         }
 
         void status(StatusCallback callback) {
-            region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
+            readStatus(0, regions.size() == expectedSections, 0, callback);
+        }
+
+        private void readStatus(int index, boolean complete, long bytes, StatusCallback callback) {
+            if (index == regions.size()) {
+                callback.loaded(complete, bytes);
+                return;
+            }
+            regions.get(index).getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
                 @Override public void onStatus(OfflineRegionStatus status) {
                     if (status == null) callback.failed("No offline region status");
-                    else callback.loaded(isComplete(status), status.getCompletedResourceSize());
+                    else readStatus(index + 1, complete && isComplete(status),
+                        bytes + status.getCompletedResourceSize(), callback);
                 }
                 @Override public void onError(String error) { callback.failed(error); }
             });
         }
 
         void show(MapLibreMap map) {
-            LatLngBounds bounds = region.getDefinition().getBounds();
-            if (bounds != null) {
-                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds,
-                    region.getDefinition().getMinZoom(), region.getDefinition().getMaxZoom(), 0));
+            LatLngBounds combined = null;
+            for (OfflineRegion region : regions) {
+                LatLngBounds bounds = region.getDefinition().getBounds();
+                if (bounds == null) continue;
+                combined = combined == null ? bounds : LatLngBounds.from(
+                    Math.max(combined.latitudeNorth, bounds.latitudeNorth),
+                    Math.max(combined.longitudeEast, bounds.longitudeEast),
+                    Math.min(combined.latitudeSouth, bounds.latitudeSouth),
+                    Math.min(combined.longitudeWest, bounds.longitudeWest));
+            }
+            if (combined != null) {
+                OfflineRegion first = regions.get(0);
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(combined,
+                    first.getDefinition().getMinZoom(), first.getDefinition().getMaxZoom(), 0));
             }
         }
 
         void rename(String name, ErrorCallback callback) {
-            region.updateMetadata(name.getBytes(StandardCharsets.UTF_8), new OfflineRegion.OfflineRegionUpdateMetadataCallback() {
-                @Override public void onUpdate(byte[] metadata) {}
-                @Override public void onError(String error) { callback.failed(error); }
-            });
+            if (groupId != null) {
+                names.edit().putString(groupId, name).apply();
+                return;
+            }
+            regions.get(0).updateMetadata(name.getBytes(StandardCharsets.UTF_8),
+                new OfflineRegion.OfflineRegionUpdateMetadataCallback() {
+                    @Override public void onUpdate(byte[] metadata) {}
+                    @Override public void onError(String error) { callback.failed(error); }
+                });
         }
 
-        void delete(ErrorCallback callback) {
-            region.delete(new OfflineRegion.OfflineRegionDeleteCallback() {
-                @Override public void onDelete() {}
+        void delete(ErrorCallback callback) { deleteRegion(0, callback); }
+
+        private void deleteRegion(int index, ErrorCallback callback) {
+            if (index == regions.size()) {
+                if (groupId != null) names.edit().remove(groupId).apply();
+                return;
+            }
+            regions.get(index).delete(new OfflineRegion.OfflineRegionDeleteCallback() {
+                @Override public void onDelete() { deleteRegion(index + 1, callback); }
                 @Override public void onError(String error) { callback.failed(error); }
             });
         }
@@ -142,6 +187,20 @@ final class OfflineMapDownloads {
         synchronized boolean isExhausted() { return exhausted; }
     }
 
+    private final Deque<Area> pendingSections = new ArrayDeque<>();
+    private String batchId;
+    private String batchMetadata;
+    private long totalWeight;
+    private long finishedWeight;
+    private long currentWeight;
+    private long finishedTiles;
+    private long finishedBytes;
+    private int sectionCount;
+    private Context batchContext;
+    private int batchMinZoom;
+    private int batchMaxZoom;
+    private float batchDensity;
+
     private volatile Budget budget;
     private OfflineRegion active;
     private OfflineRegionStatus progress;
@@ -149,7 +208,6 @@ final class OfflineMapDownloads {
     private boolean retrying;
     private boolean cancelRequested;
     private Listener listener;
-    private Runnable onComplete;
 
     private OfflineMapDownloads() {
         Dispatcher regularDispatcher = new Dispatcher();
@@ -204,8 +262,8 @@ final class OfflineMapDownloads {
             ? progress.getRequiredResourceCount() : 0;
     }
     boolean hasProgress() { return progress != null; }
-    long completedTiles() { return progress.getCompletedTileCount(); }
-    long completedBytes() { return progress.getCompletedResourceSize(); }
+    long completedTiles() { return finishedTiles + (progress == null ? 0 : progress.getCompletedTileCount()); }
+    long completedBytes() { return finishedBytes + (progress == null ? 0 : progress.getCompletedResourceSize()); }
 
     static Area screenArea(MapLibreMap map, RectF rect) {
         PointF[] corners = { new PointF(rect.left, rect.top), new PointF(rect.right, rect.top),
@@ -257,23 +315,6 @@ final class OfflineMapDownloads {
         return sections;
     }
 
-    static float[] screenOutline(MapLibreMap map, Area area, int width, int height) {
-        LatLngBounds bounds = area.bounds;
-        double cameraLongitude = map.getCameraPosition().target.getLongitude();
-        double offset = 360 * Math.rint((cameraLongitude - area.longitude) / 360);
-        double north = bounds.latitudeNorth, south = bounds.latitudeSouth;
-        double west = bounds.longitudeWest + offset, east = bounds.longitudeEast + offset;
-        LatLng[] corners = { new LatLng(north, west), new LatLng(north, east),
-            new LatLng(south, east), new LatLng(south, west) };
-        float[] result = new float[8];
-        for (int i = 0; i < corners.length; i++) {
-            PointF point = map.getProjection().toScreenLocation(corners[i]);
-            result[2 * i] = point.x / width;
-            result[2 * i + 1] = point.y / height;
-        }
-        return result;
-    }
-
     static long tileCount(Area area, int minZoom, int maxZoom) {
         maxZoom = Math.min(maxZoom, MAX_TILE_ZOOM);
         long count = 0;
@@ -308,11 +349,21 @@ final class OfflineMapDownloads {
         manager(context).listOfflineRegions(new OfflineManager.ListOfflineRegionsCallback() {
             @Override public void onList(OfflineRegion[] regions) {
                 List<SavedArea> saved = new ArrayList<>();
+                Map<String, SavedArea> groups = new LinkedHashMap<>();
+                SharedPreferences names = context.getSharedPreferences("offline_area_names", Context.MODE_PRIVATE);
                 if (regions != null) for (OfflineRegion region : regions) {
-                    if (STYLE_URL.equals(region.getDefinition().getStyleURL())
-                            && (active == null || region.getId() != active.getId())) {
-                        saved.add(new SavedArea(region));
+                    if (!STYLE_URL.equals(region.getDefinition().getStyleURL())
+                            || (active != null && region.getId() == active.getId())) continue;
+                    String metadata = new String(region.getMetadata(), StandardCharsets.UTF_8);
+                    String[] group = groupMetadata(metadata);
+                    if (group != null && group[1].equals(batchId)) continue;
+                    SavedArea area = group == null ? null : groups.get(group[1]);
+                    if (area == null) {
+                        area = new SavedArea(names, metadata, group);
+                        saved.add(area);
+                        if (group != null) groups.put(group[1], area);
                     }
+                    area.regions.add(region);
                 }
                 callback.listed(saved);
             }
@@ -321,10 +372,42 @@ final class OfflineMapDownloads {
         });
     }
 
-    void start(Context context, Area area, int minZoom, int maxZoom, float density, String name, Runnable onComplete) {
+    int sectionCount() { return sectionCount; }
+    int currentSection() { return sectionCount - pendingSections.size(); }
+
+    int areaPercent() {
+        long required = requiredResources();
+        double fraction = required == 0 ? 0 : Math.min(1, (double) completedResources() / required);
+        return totalWeight == 0 ? 0 : Math.min(99, (int) (100 * (finishedWeight + currentWeight * fraction) / totalWeight));
+    }
+
+    void startSections(Context context, List<Area> sections, int minZoom, int maxZoom, float density, String name) {
+        if (busy || sections.isEmpty()) return;
+        batchContext = context.getApplicationContext();
+        batchMinZoom = minZoom;
+        batchMaxZoom = maxZoom;
+        batchDensity = density;
+        sectionCount = sections.size();
+        batchId = sectionCount > 1 ? UUID.randomUUID().toString() : null;
+        batchMetadata = batchId == null ? name : GROUP_PREFIX + "\n" + batchId + "\n" + sectionCount + "\n" + name;
+        totalWeight = 0;
+        for (Area section : sections) totalWeight += Math.max(1, tileCount(section, minZoom, maxZoom));
+        finishedWeight = 0;
+        finishedTiles = 0;
+        finishedBytes = 0;
+        pendingSections.addAll(sections);
+        startNextSection();
+    }
+
+    private void startNextSection() {
+        Area section = pendingSections.removeFirst();
+        currentWeight = Math.max(1, tileCount(section, batchMinZoom, batchMaxZoom));
+        start(batchContext, section, batchMinZoom, batchMaxZoom, batchDensity, batchMetadata);
+    }
+
+    private void start(Context context, Area area, int minZoom, int maxZoom, float density, String name) {
         if (busy) return;
         busy = true;
-        this.onComplete = onComplete;
         cancelRequested = false;
         retrying = false;
         progress = null;
@@ -419,11 +502,22 @@ final class OfflineMapDownloads {
     private void done(boolean complete, String error) {
         busy = false;
         retrying = false;
+        if (complete && progress != null) {
+            finishedWeight += currentWeight;
+            finishedTiles += progress.getCompletedTileCount();
+            finishedBytes += progress.getCompletedResourceSize();
+        }
         progress = null;
         if (error != null) Log.w("OfflineMaps", "Download failed: " + error);
-        Runnable callback = onComplete;
-        onComplete = null;
-        if (complete && callback != null) callback.run();
+        if (complete && !pendingSections.isEmpty()) {
+            startNextSection();
+            return;
+        }
+        pendingSections.clear();
+        sectionCount = 0;
+        batchContext = null;
+        batchId = null;
+        batchMetadata = null;
         notifyListener(complete, error);
     }
 
