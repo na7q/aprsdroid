@@ -120,12 +120,6 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             .setPositiveButton(android.R.string.ok) { _, _ -> prefs.setBoolean("kbdnav_shown", true) }.show()
     }
 
-    fun setTitleStatus() {
-        if (AprsService.link_error != 0) {
-            activity.title = activity.getString(R.string.status_linkoff, activity.getString(AprsService.link_error))
-        } else activity.setTitle(activity.packageManager.getActivityInfo(activity.componentName, 0).labelRes)
-    }
-
     fun setLongTitle(title: Int, call: String?) {
         val portrait = activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB && portrait) {
@@ -199,7 +193,8 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         inflater.inflate(R.menu.options_map, menu)
         inflater.inflate(R.menu.custom, menu)
         inflater.inflate(R.menu.options, menu)
-        for (id in listOf(R.id.hub, R.id.map, R.id.log, R.id.conversations)) menu.findItem(id).isVisible = id != own
+        val mainSections = listOf(R.id.hub, R.id.map, R.id.log, R.id.conversations)
+        for (id in mainSections) menu.findItem(id).isVisible = own !in mainSections
         menu.findItem(R.id.age).isVisible = own == R.id.map || own == R.id.hub
         menu.findItem(R.id.sortby).isVisible = own == R.id.hub
         menu.findItem(R.id.overlays).isVisible = own == R.id.map
@@ -219,7 +214,6 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
 
     fun menuAction(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.preferences -> activity.startActivity(Intent(activity, PrefsAct::class.java))
             R.id.export -> { loading.onStartLoading(); exportLog(null) }
             R.id.clear -> {
                 loading.onStartLoading()
@@ -232,10 +226,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             R.id.about -> aboutDialog()
             R.id.age -> ageDialog()
             R.id.sortby -> sortDialog()
-            R.id.hub -> reorder(HubActivity::class.java)
-            R.id.log -> reorder(LogActivity::class.java)
-            R.id.conversations -> reorder(ConversationsActivity::class.java)
-            R.id.map -> MapModes.startMap(activity, prefs, "")
+            R.id.hub, R.id.log, R.id.conversations, R.id.map, R.id.preferences -> openSection(item.itemId)
             R.id.startstopbtn -> if (AprsService.running) stopAprsService() else startAprsService(START_SERVICE)
             R.id.singlebtn -> startAprsService(START_SERVICE_ONCE)
             android.R.id.home -> {
@@ -246,6 +237,16 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             else -> return false
         }
         return true
+    }
+
+    internal fun openSection(id: Int) {
+        when (id) {
+            R.id.hub -> reorder(HubActivity::class.java)
+            R.id.log -> reorder(LogActivity::class.java)
+            R.id.conversations -> reorder(ConversationsActivity::class.java)
+            R.id.map -> MapModes.startMap(activity, prefs, "")
+            R.id.preferences -> activity.startActivity(Intent(activity, PrefsAct::class.java))
+        }
     }
 
     private fun reorder(destination: Class<*>) {

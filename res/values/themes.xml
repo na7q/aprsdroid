@@ -9,6 +9,20 @@
         <item name="android:colorBackground">@android:color/black</item>
     </style>
 
+    <style name="SectionHeaderTheme" parent="@style/BlackBackgroundTheme">
+        <item name="android:actionBarStyle">@style/SectionActionBar</item>
+    </style>
+
+    <style name="SectionActionBar" parent="@android:style/Widget.Holo.ActionBar.Solid">
+        <item name="android:background">@drawable/section_header_background</item>
+        <item name="android:titleTextStyle">@style/SectionHeaderTitle</item>
+    </style>
+
+    <style name="SectionHeaderTitle" parent="@android:style/TextAppearance.Holo.Widget.ActionBar.Title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+
     <style name="MapViewTheme"
            parent="@android:style/Theme.Holo">
 	<item name="android:windowActionBarOverlay">true</item>
@@ -17,5 +31,6 @@
 
     <style name="Map.ActionBar" parent="@android:style/Widget.Holo.ActionBar.Solid">
 	<item name="android:background">#a0000000</item>
+	<item name="android:titleTextStyle">@style/SectionHeaderTitle</item>
     </style>
 </resources>

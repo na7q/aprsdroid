@@ -91,7 +91,8 @@ class MapLibreAct : MapScreen() {
         MapLibre.getInstance(this)
         downloads = OfflineMapDownloads.INSTANCE
         restoreDownloadDialog = savedState?.getBoolean("offlineDownloadDialogVisible") == true
-        setContentView(R.layout.maplibreview)
+        if (isCoordinateChooser) setContentView(R.layout.maplibreview)
+        else SectionNavigation.setContent(this, R.layout.maplibreview, R.id.map, ui)
         mapView = findViewById(R.id.mapview)
         mapView.onCreate(savedState)
         mapView.addOnDidFailLoadingMapListener { loadFallback(isOnline()) }

@@ -4,6 +4,9 @@
 <string name="app_name">APRSdroid</string>
 <string name="app_prefs">APRSdroid Preferences</string>
 <string name="app_map">APRSdroid Map</string>
+<string name="section_hub">Hub</string>
+<string name="section_log">Log</string>
+<string name="section_settings">Settings</string>
 <string name="app_hub">APRSdroid Hub</string>
 <string name="app_log">APRSdroid Log</string>
 <string name="app_sta">Station Info</string>

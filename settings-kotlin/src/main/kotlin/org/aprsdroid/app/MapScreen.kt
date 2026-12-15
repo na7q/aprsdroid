@@ -100,7 +100,7 @@ internal class MapControllerUi(
         val tracking = targetcall.isNotEmpty()
         menu.findItem(R.id.objects).isChecked = prefs.getShowObjects()
         menu.setGroupVisible(R.id.menu_context_call, tracking)
-        menu.setGroupVisible(R.id.menu_options_activities, !tracking)
+        menu.setGroupVisible(R.id.menu_options_activities, false)
         menu.setGroupVisible(R.id.menu_options, !tracking)
         val modes = menu.findItem(R.id.overlays).subMenu ?: return true
         val current = MapModes.defaultMapMode(activity, prefs)

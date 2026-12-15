@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><solid android:color="#25282D" /></shape>
+    </item>
+    <item android:bottom="1dp" android:drawable="@android:color/black" />
+</layer-list>

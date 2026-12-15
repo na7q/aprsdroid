@@ -56,18 +56,19 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
-	<activity android:name=".LogActivity" android:label="@string/app_log"
-		android:theme="@style/BlackBackgroundTheme"
+	<activity android:name=".LogActivity" android:label="@string/section_log"
+		android:theme="@style/SectionHeaderTheme"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
-	<activity android:name=".HubActivity" android:label="@string/app_hub"
-		android:theme="@style/BlackBackgroundTheme"
+	<activity android:name=".HubActivity" android:label="@string/section_hub"
+		android:theme="@style/SectionHeaderTheme"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
 	<activity android:name=".ConversationsActivity" android:label="@string/app_messages"
+		android:theme="@style/SectionHeaderTheme"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"
 		android:configChanges="orientation|keyboardHidden|screenSize"
@@ -78,6 +79,7 @@
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		/>
 	<activity android:name=".MessageActivity" android:label="@string/app_sta"
+		android:theme="@style/SectionHeaderTheme"
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		android:parentActivityName=".ConversationsActivity"
 		android:alwaysRetainTaskState="true"

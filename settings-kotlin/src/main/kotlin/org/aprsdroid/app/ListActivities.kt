@@ -87,7 +87,7 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         }
     }
     private val link = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = ui.setTitleStatus()
+        override fun onReceive(context: Context, intent: Intent) = updateLinkStatus()
     }
 
     protected fun onContentViewLoaded() {
@@ -106,7 +106,7 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
     override fun onResume() {
         super.onResume()
         ui.checkConfig()
-        ui.setTitleStatus()
+        updateLinkStatus()
         setupButtons(AprsService.running)
         ui.makeLaunchActivity(launchName)
         registerReceiver(mic, IntentFilter(AprsService.MICLEVEL))
@@ -121,6 +121,13 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         unregisterReceiver(mic)
         unregisterReceiver(link)
         super.onPause()
+    }
+
+    private fun updateLinkStatus() {
+        val status = findViewById<TextView>(R.id.aprs_link_status)
+        val error = AprsService.link_error
+        status.visibility = if (error == 0) View.GONE else View.VISIBLE
+        if (error != 0) status.text = getString(R.string.status_linkoff, getString(error))
     }
 
     private fun setupButtons(running: Boolean) {
@@ -150,7 +157,7 @@ class LogActivity : MainListActivity("log", R.id.log) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.main)
+        SectionNavigation.setContent(this, R.layout.main, R.id.log, ui)
         onContentViewLoaded()
         onStartLoading()
         rows.filterQueryProvider = database.getPostFilter("300")
@@ -194,7 +201,7 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.main)
+        SectionNavigation.setContent(this, R.layout.main, R.id.hub, ui)
         onContentViewLoaded()
         onStartLoading()
         listAdapter = rows
@@ -288,7 +295,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.conversations)
+        SectionNavigation.setContent(this, R.layout.conversations, R.id.conversations, ui)
         registerForContextMenu(listView)
         findViewById<View>(R.id.new_conversation).setOnClickListener { ui.openNewMessage() }
         onStartLoading()
@@ -325,6 +332,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.message_act)
+        actionBar?.setDisplayShowHomeEnabled(false)
         if (composing) {
             findViewById<View>(R.id.message_recipient_row).visibility = View.VISIBLE
             recipient.filters = arrayOf(InputFilter.AllCaps(), *recipient.filters)
