@@ -294,12 +294,22 @@ class StorageDatabase(context: Context) :
             arrayOf(bareCall, wildcard, bareCall, wildcard), null, null, null, null)
     }
 
-    fun getNeighbors(myCall: String, lat: Int, lon: Int, ts: Long, limit: String?): Cursor =
-        queryNeighbors(lat, lon, "ts > ? or call = ?", arrayOf(ts.toString(), myCall), limit)
-
-    @Suppress("UNUSED_PARAMETER")
-    fun getNeighborsLike(call: String, lat: Int, lon: Int, ts: Long, limit: String?): Cursor =
-        queryNeighbors(lat, lon, "call like ?", arrayOf(call), limit)
+    internal fun getNeighbors(myCall: String, lat: Int, lon: Int, ts: Long, limit: String?,
+                     search: String, filter: HubFilter): Cursor {
+        val category = when (filter) {
+            HubFilter.STATIONS -> " AND (origin IS NULL OR origin = '')"
+            HubFilter.OBJECTS -> " AND origin IS NOT NULL AND origin <> ''"
+            HubFilter.WEATHER -> " AND substr(symbol, 2, 1) = '_'"
+            else -> ""
+        }
+        val scope = "(ts > ? OR call = ?)$category"
+        val args = arrayOf(ts.toString(), myCall)
+        if (search.isEmpty()) return queryNeighbors(lat, lon, scope, args, limit)
+        val pattern = "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        return queryNeighbors(lat, lon,
+            "$scope AND (call LIKE ? ESCAPE '!' OR comment LIKE ? ESCAPE '!' OR qrg LIKE ? ESCAPE '!')",
+            args + arrayOf(pattern, pattern, pattern), limit)
+    }
 
     private fun queryNeighbors(lat: Int, lon: Int, query: String,
                                args: Array<String>, limit: String?): Cursor {

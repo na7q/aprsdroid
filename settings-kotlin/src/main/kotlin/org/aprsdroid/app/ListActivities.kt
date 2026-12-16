@@ -112,17 +112,6 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         super.onPause()
     }
 
-    protected fun styleSectionList(emptyText: Int, showDividers: Boolean = true) {
-        listView.divider = if (showDividers) android.graphics.drawable.ColorDrawable(0xff20252d.toInt()) else null
-        listView.dividerHeight = if (showDividers) 1 else 0
-        findViewById<TextView>(android.R.id.empty).apply {
-            setText(emptyText)
-            gravity = android.view.Gravity.CENTER
-            setTextColor(0xffaab6c6.toInt())
-            textSize = 15f
-        }
-    }
-
     private fun updateLinkStatus() {
         val status = findViewById<TextView>(R.id.aprs_link_status)
         val error = AprsService.link_error
@@ -219,6 +208,7 @@ class LogActivity : MainListActivity("log", R.id.log) {
 }
 
 class HubActivity : MainListActivity("hub", R.id.hub) {
+    private var filter = HubFilter.ALL
     private val rows by lazy {
         val call = prefs.getCallSsid()
         StationListAdapter(this, prefs, call, call, StationListAdapter.NEIGHBORS)
@@ -226,12 +216,63 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SectionNavigation.setContent(this, R.layout.main, R.id.hub, ui)
+        SectionNavigation.setContent(this, R.layout.hub_feed, R.id.hub, ui)
         onContentViewLoaded()
         onStartLoading()
+        val input = findViewById<EditText>(R.id.message_search_input)
+        val clear = findViewById<View>(R.id.message_search_clear)
+        val capsule = findViewById<View>(R.id.message_search_capsule)
+        val empty = findViewById<TextView>(android.R.id.empty)
+        val sort = findViewById<TextView>(R.id.hub_sort)
+        val filterButton = findViewById<TextView>(R.id.hub_filter)
+        filter = HubFilter.values().getOrElse(savedInstanceState?.getInt("hubFilter") ?: 0) { HubFilter.ALL }
+        input.setText(savedInstanceState?.getString("hubQuery").orEmpty())
         listAdapter = rows
-        listView.isTextFilterEnabled = true
-        styleSectionList(R.string.hub_no_stations)
+
+        fun applyQuery() {
+            val query = input.text.toString().trim()
+            val messages = filter == HubFilter.HEARD_MESSAGES
+            empty.setText(when {
+                query.isNotEmpty() -> if (messages) R.string.hub_heard_no_results else R.string.hub_no_results
+                messages -> R.string.hub_heard_empty
+                else -> R.string.hub_no_stations
+            })
+            input.setHint(if (messages) R.string.hub_heard_search_hint else R.string.hub_search_hint)
+            sort.visibility = if (messages) View.GONE else View.VISIBLE
+            filterButton.text = getString(R.string.hub_filter_current, getString(filter.label))
+            clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
+            rows.filter(query, filter)
+        }
+
+        input.setOnFocusChangeListener { _, focused -> capsule.isActivated = focused }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: Editable?) = applyQuery()
+        })
+        clear.setOnClickListener { input.text.clear() }
+        sort.setOnClickListener { ui.sortDialog() }
+        filterButton.setOnClickListener { anchor ->
+            val popup = android.widget.PopupMenu(this, anchor)
+            for (option in HubFilter.values()) {
+                popup.menu.add(0, option.ordinal, option.ordinal, option.label).isCheckable = true
+            }
+            popup.menu.setGroupCheckable(0, true, true)
+            popup.menu.findItem(filter.ordinal).isChecked = true
+            popup.setOnMenuItemClickListener { item ->
+                filter = HubFilter.values()[item.itemId]
+                applyQuery()
+                true
+            }
+            popup.show()
+        }
+        applyQuery()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putInt("hubFilter", filter.ordinal)
+        state.putString("hubQuery", findViewById<EditText>(R.id.message_search_input).text.toString())
     }
 
     override fun onDestroy() {
@@ -240,7 +281,8 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
     }
 
     override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
-        ui.openDetails((list.getItemAtPosition(position) as Cursor).getString(Station.COLUMN_CALL))
+        val cursor = list.getItemAtPosition(position) as Cursor
+        ui.openDetails(cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL)))
     }
 }
 

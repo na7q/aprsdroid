@@ -8,7 +8,6 @@ import android.database.Cursor
 import android.location.Location
 import android.text.format.DateUtils
 import android.view.View
-import android.widget.FilterQueryProvider
 import android.widget.SimpleCursorAdapter
 import android.widget.TextView
 import org.aprsdroid.app.StorageDatabase.Station
@@ -20,7 +19,7 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
     SimpleCursorAdapter(owner, if (mode == NEIGHBORS) R.layout.hub_station_row else R.layout.stationview, null,
         arrayOf(Station.CALL, Station.COMMENT, Station.QRG),
         intArrayOf(R.id.station_call, R.id.listmessage, R.id.station_qrg)),
-    LocationReceiver2.Loader<Cursor> {
+    LocationReceiver2.Loader<Pair<StationListAdapter.Query, Cursor>> {
 
     private data class Position(val lat: Int, val lon: Int)
 
@@ -28,19 +27,24 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
     private val database = StorageDatabase.open(owner)
     private val receiver = LocationReceiver2(this)
     private var destroyed = false
+    class Query internal constructor(internal val search: String, internal val filter: HubFilter)
+    @Volatile private var query = Query("", HubFilter.ALL)
 
     init {
-        if (mode == NEIGHBORS) filterQueryProvider = FilterQueryProvider { constraint ->
-            val center = position ?: Position(0, 0)
-            val since = System.currentTimeMillis() - prefs.getShowAge()
-            if (constraint.isNullOrEmpty()) database.getNeighbors(myCall, center.lat, center.lon, since, "300")
-            else database.getNeighborsLike("$constraint%", center.lat, center.lon, since, "300")
-        }
         owner.registerReceiver(receiver, IntentFilter("org.aprsdroid.app.UPDATE"))
         reload()
     }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
+        if (mode == NEIGHBORS) {
+            val recipient = cursor.getColumnIndex(HeardMessageFeed.RECIPIENT)
+            view.findViewById<View>(R.id.station_symbol).visibility = if (recipient < 0) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.hub_message_icon).visibility = if (recipient < 0) View.GONE else View.VISIBLE
+            if (recipient >= 0) {
+                bindHeardMessage(view, context, cursor, cursor.getString(recipient))
+                return
+            }
+        }
         val call = cursor.getString(Station.COLUMN_CALL)
         val timestamp = cursor.getLong(Station.COLUMN_TS)
         val qrg = cursor.getString(Station.COLUMN_QRG)
@@ -103,23 +107,27 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
     private fun bindHubRow(view: View, context: Context, call: String, timestamp: Long,
                            symbol: String?, comment: String?, qrg: String?, distance: String?,
                            speed: Double, course: Float, metric: Boolean) {
-        view.setBackgroundColor(if (call == myCall) 0xff12231e.toInt() else 0)
+        view.setBackgroundColor(if (call == myCall) 0xff1d3029.toInt() else 0)
         view.findViewById<TextView>(R.id.station_call).text = call
         view.findViewById<SymbolView>(R.id.station_symbol).setSymbol(
             symbol?.takeIf { it.length == 2 } ?: context.getString(R.string.default_symbol))
-        view.findViewById<TextView>(R.id.hub_station_age).text =
-            DateUtils.getRelativeTimeSpanString(timestamp, System.currentTimeMillis(),
-                DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
-        val details = listOfNotNull(
-            distance,
-            qrg?.takeIf { it.isNotBlank() },
+        view.findViewById<TextView>(R.id.hub_station_age).text = ageText(timestamp)
+        view.findViewById<TextView>(R.id.station_distage).apply {
+            text = distance.orEmpty()
+            visibility = if (distance == null) View.GONE else View.VISIBLE
+        }
+        view.findViewById<TextView>(R.id.station_qrg).apply {
+            text = qrg.orEmpty()
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        }
+        val motion = listOfNotNull(
             if (speed <= 0) null else if (metric) context.getString(R.string.hub_speed_metric, speed * 1.60934)
                 else context.getString(R.string.hub_speed_imperial, speed),
             course.takeIf { it > 0 }?.let { context.getString(R.string.hub_station_course, it) }
         )
-        view.findViewById<TextView>(R.id.station_distage).apply {
-            text = details.joinToString("  ·  ")
-            visibility = if (details.isEmpty()) View.GONE else View.VISIBLE
+        view.findViewById<TextView>(R.id.hub_station_motion).apply {
+            text = motion.joinToString("  ·  ")
+            visibility = if (motion.isEmpty()) View.GONE else View.VISIBLE
         }
         view.findViewById<TextView>(R.id.listmessage).apply {
             text = comment.orEmpty().trim()
@@ -127,32 +135,64 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
         }
     }
 
-    override fun load(intent: Intent?): Cursor {
+    private fun bindHeardMessage(view: View, context: Context, cursor: Cursor, recipient: String) {
+        view.setBackgroundColor(0)
+        view.findViewById<TextView>(R.id.station_call).text = context.getString(
+            R.string.hub_heard_route, cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL)), recipient)
+        view.findViewById<TextView>(R.id.hub_station_age).text =
+            ageText(cursor.getLong(cursor.getColumnIndexOrThrow(Station.TS)))
+        view.findViewById<TextView>(R.id.listmessage).apply {
+            text = cursor.getString(cursor.getColumnIndexOrThrow(Station.COMMENT))
+            visibility = View.VISIBLE
+        }
+        view.findViewById<View>(R.id.station_distage).visibility = View.GONE
+        view.findViewById<View>(R.id.station_qrg).visibility = View.GONE
+        view.findViewById<View>(R.id.hub_station_motion).visibility = View.GONE
+    }
+
+    private fun ageText(timestamp: Long) = DateUtils.getRelativeTimeSpanString(
+        timestamp, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+
+    override fun load(intent: Intent?): Pair<Query, Cursor> {
+        val request = query
+        val since = System.currentTimeMillis() - prefs.getShowAge()
+        if (request.filter == HubFilter.HEARD_MESSAGES) {
+            return request to HeardMessageFeed.load(database, myCall, since, request.search)
+        }
         database.getStaPosition(myCall).use { cursor ->
             position = if (cursor.moveToFirst())
                 Position(cursor.getInt(Station.COLUMN_LAT), cursor.getInt(Station.COLUMN_LON)) else null
         }
         val center = position ?: Position(0, 0)
-        return when (mode) {
+        val cursor = when (mode) {
             SINGLE -> database.getStaPosition(targetCall)
             NEIGHBORS -> database.getNeighbors(myCall, center.lat, center.lon,
-                System.currentTimeMillis() - prefs.getShowAge(), "300")
+                since, "300", request.search, request.filter)
             SSIDS -> database.getAllSsids(targetCall)
             else -> error("Invalid station list mode $mode")
         }.apply { count }
+        return request to cursor
     }
 
-    override fun finish(result: Cursor) {
-        if (destroyed) {
-            result.close()
+    override fun finish(result: Pair<Query, Cursor>) {
+        val (request, cursor) = result
+        if (destroyed || request !== query) {
+            cursor.close()
             return
         }
-        if ((owner as ListActivity).listView.hasTextFilter()) result.close()
-        else changeCursor(result)
+        if ((owner as ListActivity).listView.hasTextFilter()) cursor.close()
+        else changeCursor(cursor)
         (owner as LoadingIndicator).onStopLoading()
     }
 
-    override fun cancel(result: Cursor) = result.close()
+    override fun cancel(result: Pair<Query, Cursor>) = result.second.close()
+
+    internal fun filter(search: String, filter: HubFilter) {
+        if (search == query.search && filter == query.filter) return
+        query = Query(search, filter)
+        reload()
+    }
+
     fun reload() = receiver.startTask(null)
 
     fun onDestroy() {
