@@ -2,15 +2,24 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@android:color/black">
-    <ListView android:id="@android:id/list"
+    <FrameLayout
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:paddingBottom="88dp" android:clipToPadding="false"
-        android:descendantFocusability="blocksDescendants" />
-    <TextView android:id="@android:id/empty"
-        android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center" android:padding="24dp"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:text="@string/msg_empty_list" />
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
+        android:background="@drawable/section_feed_background"
+        android:clipToOutline="true">
+        <ListView android:id="@android:id/list"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:paddingBottom="88dp" android:clipToPadding="false"
+            android:descendantFocusability="blocksDescendants"
+            android:divider="#353B46" android:dividerHeight="1dp"
+            android:footerDividersEnabled="false" />
+        <TextView android:id="@android:id/empty"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="24dp"
+            android:textColor="#B4BECF" android:textSize="15sp"
+            android:text="@string/msg_empty_list" />
+    </FrameLayout>
     <ImageButton android:id="@+id/new_conversation"
         android:layout_width="56dp" android:layout_height="56dp"
         android:layout_gravity="bottom|end" android:layout_margin="16dp"

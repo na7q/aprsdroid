@@ -14,12 +14,12 @@ import org.aprsdroid.app.StorageDatabase.Station
 import org.aprsdroid.app.settings.R
 
 @Suppress("DEPRECATION")
-class StationListAdapter(private val owner: Context, private val prefs: PrefsWrapper,
+internal class StationListAdapter(private val owner: Context, private val prefs: PrefsWrapper,
                          private val myCall: String, private val targetCall: String, private val mode: Int) :
     SimpleCursorAdapter(owner, if (mode == NEIGHBORS) R.layout.hub_station_row else R.layout.stationview, null,
         arrayOf(Station.CALL, Station.COMMENT, Station.QRG),
         intArrayOf(R.id.station_call, R.id.listmessage, R.id.station_qrg)),
-    LocationReceiver2.Loader<Pair<StationListAdapter.Query, Cursor>> {
+    LocationReceiver2.Loader<StationListAdapter.Result> {
 
     private data class Position(val lat: Int, val lon: Int)
 
@@ -28,7 +28,9 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
     private val receiver = LocationReceiver2(this)
     private var destroyed = false
     class Query internal constructor(internal val search: String, internal val filter: HubFilter)
+    data class Result(val query: Query, val cursor: Cursor, val weather: Map<String, HubWeather.Report> = emptyMap())
     @Volatile private var query = Query("", HubFilter.ALL)
+    private var weatherReports = emptyMap<String, HubWeather.Report>()
 
     init {
         owner.registerReceiver(receiver, IntentFilter("org.aprsdroid.app.UPDATE"))
@@ -111,13 +113,23 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
         view.findViewById<TextView>(R.id.station_call).text = call
         view.findViewById<SymbolView>(R.id.station_symbol).setSymbol(
             symbol?.takeIf { it.length == 2 } ?: context.getString(R.string.default_symbol))
-        view.findViewById<TextView>(R.id.hub_station_age).text = ageText(timestamp)
+        val weather = weatherReports[call]
+        view.findViewById<TextView>(R.id.hub_station_age).apply {
+            text = ageText(weather?.time ?: timestamp)
+            contentDescription = weather?.let { context.getString(R.string.hub_weather_age, text) }
+        }
         view.findViewById<TextView>(R.id.station_distage).apply {
             text = distance.orEmpty()
             visibility = if (distance == null) View.GONE else View.VISIBLE
         }
         view.findViewById<TextView>(R.id.station_qrg).apply {
-            text = qrg.orEmpty()
+            val frequency = qrg.orEmpty()
+            val tone = AprsPacket.parseAdvertisedTone(comment, frequency)
+            text = when {
+                frequency.isBlank() -> ""
+                tone == null -> context.getString(R.string.hub_frequency_mhz, frequency)
+                else -> context.getString(R.string.hub_frequency_with_tone, frequency, tone)
+            }
             visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
         val motion = listOfNotNull(
@@ -126,8 +138,8 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
             course.takeIf { it > 0 }?.let { context.getString(R.string.hub_station_course, it) }
         )
         view.findViewById<TextView>(R.id.hub_station_motion).apply {
-            text = motion.joinToString("  ·  ")
-            visibility = if (motion.isEmpty()) View.GONE else View.VISIBLE
+            text = weather?.display(context, metric) ?: motion.joinToString("  ·  ")
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
         view.findViewById<TextView>(R.id.listmessage).apply {
             text = comment.orEmpty().trim()
@@ -139,8 +151,10 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
         view.setBackgroundColor(0)
         view.findViewById<TextView>(R.id.station_call).text = context.getString(
             R.string.hub_heard_route, cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL)), recipient)
-        view.findViewById<TextView>(R.id.hub_station_age).text =
-            ageText(cursor.getLong(cursor.getColumnIndexOrThrow(Station.TS)))
+        view.findViewById<TextView>(R.id.hub_station_age).apply {
+            text = ageText(cursor.getLong(cursor.getColumnIndexOrThrow(Station.TS)))
+            contentDescription = null
+        }
         view.findViewById<TextView>(R.id.listmessage).apply {
             text = cursor.getString(cursor.getColumnIndexOrThrow(Station.COMMENT))
             visibility = View.VISIBLE
@@ -153,39 +167,43 @@ class StationListAdapter(private val owner: Context, private val prefs: PrefsWra
     private fun ageText(timestamp: Long) = DateUtils.getRelativeTimeSpanString(
         timestamp, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
 
-    override fun load(intent: Intent?): Pair<Query, Cursor> {
+    override fun load(intent: Intent?): Result {
         val request = query
         val since = System.currentTimeMillis() - prefs.getShowAge()
         if (request.filter == HubFilter.HEARD_MESSAGES) {
-            return request to HeardMessageFeed.load(database, myCall, since, request.search)
+            return Result(request, HeardMessageFeed.load(database, myCall, since, request.search))
         }
         database.getStaPosition(myCall).use { cursor ->
             position = if (cursor.moveToFirst())
                 Position(cursor.getInt(Station.COLUMN_LAT), cursor.getInt(Station.COLUMN_LON)) else null
         }
         val center = position ?: Position(0, 0)
+        val weather = if (request.filter == HubFilter.WEATHER) HubWeather.load(database, since) else emptyMap()
         val cursor = when (mode) {
             SINGLE -> database.getStaPosition(targetCall)
             NEIGHBORS -> database.getNeighbors(myCall, center.lat, center.lon,
-                since, "300", request.search, request.filter)
+                since, "300", request.search, request.filter, weather.keys)
             SSIDS -> database.getAllSsids(targetCall)
             else -> error("Invalid station list mode $mode")
         }.apply { count }
-        return request to cursor
+        return Result(request, cursor, weather)
     }
 
-    override fun finish(result: Pair<Query, Cursor>) {
-        val (request, cursor) = result
+    override fun finish(result: Result) {
+        val (request, cursor, weather) = result
         if (destroyed || request !== query) {
             cursor.close()
             return
         }
         if ((owner as ListActivity).listView.hasTextFilter()) cursor.close()
-        else changeCursor(cursor)
+        else {
+            weatherReports = weather
+            changeCursor(cursor)
+        }
         (owner as LoadingIndicator).onStopLoading()
     }
 
-    override fun cancel(result: Pair<Query, Cursor>) = result.second.close()
+    override fun cancel(result: Result) = result.cursor.close()
 
     internal fun filter(search: String, filter: HubFilter) {
         if (search == query.search && filter == query.filter) return

@@ -275,6 +275,9 @@ object AprsPacket {
     ).map(::Regex)
 
     private val frequency = Regex(".*?(\\d{2,3}[.,]\\d{3,4}).*?")
+    private val advertisedTone = Regex(
+        """^\s*(?:MHz)?[\s,;/]*(T(?:[0-9]{3}|off)|D[0-7]{3})(?![A-Za-z0-9])""",
+        RegexOption.IGNORE_CASE)
     private val altitudeMarker = Regex("/?A=(-\\d{5}|\\d{6})")
     private val courseSpeedMarker = Regex("^\\d{3}/\\d{3}(/A=(-?\\d{5}|\\d{6}))?/?")
     private val base91Telemetry = Regex("""\|[^|]{2,12}\|""")
@@ -283,6 +286,13 @@ object AprsPacket {
     @JvmStatic
     fun parseQrg(comment: String?): String? =
         comment?.let { frequency.matchEntire(it)?.groupValues?.get(1) }
+
+    fun parseAdvertisedTone(comment: String?, qrg: String): String? {
+        if (comment == null || qrg.isBlank()) return null
+        val offset = comment.indexOf(qrg)
+        if (offset < 0) return null
+        return advertisedTone.find(comment.substring(offset + qrg.length))?.groupValues?.get(1)
+    }
 
     @JvmStatic
     fun parseComment(comment: String): String {

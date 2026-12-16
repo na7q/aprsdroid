@@ -295,15 +295,16 @@ class StorageDatabase(context: Context) :
     }
 
     internal fun getNeighbors(myCall: String, lat: Int, lon: Int, ts: Long, limit: String?,
-                     search: String, filter: HubFilter): Cursor {
+                     search: String, filter: HubFilter, weatherCalls: Set<String> = emptySet()): Cursor {
         val category = when (filter) {
             HubFilter.STATIONS -> " AND (origin IS NULL OR origin = '')"
             HubFilter.OBJECTS -> " AND origin IS NOT NULL AND origin <> ''"
-            HubFilter.WEATHER -> " AND substr(symbol, 2, 1) = '_'"
+            HubFilter.WEATHER -> if (weatherCalls.isEmpty()) " AND substr(symbol, 2, 1) = '_'"
+                else " AND (substr(symbol, 2, 1) = '_' OR call IN (${weatherCalls.joinToString(",") { "?" }}))"
             else -> ""
         }
         val scope = "(ts > ? OR call = ?)$category"
-        val args = arrayOf(ts.toString(), myCall)
+        val args = arrayOf(ts.toString(), myCall) + weatherCalls.toTypedArray()
         if (search.isEmpty()) return queryNeighbors(lat, lon, scope, args, limit)
         val pattern = "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         return queryNeighbors(lat, lon,
