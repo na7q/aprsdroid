@@ -50,11 +50,20 @@ abstract class MessageCursorAdapter(
 class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, R.layout.conversationview,
     arrayOf(Message.CALL, Message.TEXT), intArrayOf(R.id.call, R.id.message)) {
 
+    @Volatile private var query = ""
+
     init {
         startLoading()
     }
 
-    override fun load(intent: Intent?): Cursor = database.getConversations().apply { count }
+    fun search(text: String) {
+        val normalized = text.trim()
+        if (normalized == query) return
+        query = normalized
+        reload()
+    }
+
+    override fun load(intent: Intent?): Cursor = database.getConversations(query).apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
         val timestamp = cursor.getLong(Message.COLUMN_TS)

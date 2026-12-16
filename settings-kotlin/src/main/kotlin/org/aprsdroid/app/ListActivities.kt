@@ -1,5 +1,6 @@
 package org.aprsdroid.app
 
+import android.app.ActionBar
 import android.app.AlertDialog
 import android.app.ListActivity
 import android.content.ActivityNotFoundException
@@ -27,6 +28,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Button
 import android.widget.EditText
@@ -292,6 +294,7 @@ class StationActivity : StationHelper(R.string.app_sta) {
 
 class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     private val conversations by lazy { ConversationListAdapter(this) }
+    private var search: EditText? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -300,7 +303,50 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         findViewById<View>(R.id.new_conversation).setOnClickListener { ui.openNewMessage() }
         onStartLoading()
         listAdapter = conversations
-        listView.isTextFilterEnabled = true
+        setUpSearch(savedInstanceState?.getString("conversationSearch").orEmpty())
+    }
+
+    private fun setUpSearch(query: String) {
+        val bar = layoutInflater.inflate(R.layout.message_toolbar_search, null)
+        val capsule = bar.findViewById<View>(R.id.message_search_capsule)
+        val input = bar.findViewById<EditText>(R.id.message_search_input)
+        val clear = bar.findViewById<View>(R.id.message_search_clear)
+        search = input
+        input.setOnFocusChangeListener { _, focused -> capsule.isActivated = focused }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: Editable?) {
+                val filter = text?.toString().orEmpty()
+                conversations.search(filter)
+                clear.visibility = if (filter.isEmpty()) View.GONE else View.VISIBLE
+                findViewById<TextView>(android.R.id.empty).setText(
+                    if (filter.isBlank()) R.string.msg_empty_list else R.string.msg_search_empty)
+            }
+        })
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_SEARCH) {
+                val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                keyboard.hideSoftInputFromWindow(input.windowToken, 0)
+                input.clearFocus()
+                true
+            } else false
+        }
+        clear.setOnClickListener { input.text.clear() }
+        actionBar?.apply {
+            setCustomView(bar, ActionBar.LayoutParams(
+                ActionBar.LayoutParams.MATCH_PARENT, ActionBar.LayoutParams.MATCH_PARENT))
+            setDisplayShowCustomEnabled(true)
+        }
+        input.setText(query)
+        input.clearFocus()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        search?.text?.toString()?.takeIf { it.isNotEmpty() }?.let {
+            state.putString("conversationSearch", it)
+        }
     }
 
     override fun onResume() {

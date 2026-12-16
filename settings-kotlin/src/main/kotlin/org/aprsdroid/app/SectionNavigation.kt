@@ -1,13 +1,21 @@
 package org.aprsdroid.app
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.aprsdroid.app.settings.R
+import java.text.NumberFormat
 import kotlin.math.roundToInt
 
 internal object SectionNavigation {
@@ -55,7 +63,8 @@ internal object SectionNavigation {
                 isFocusable = true
                 setOnClickListener { if (!selected) ui.openSection(destination.id) }
             }
-            bar.addView(tab, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+            val item = if (destination.id == R.id.conversations) withUnreadBadge(tab) else tab
+            bar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
                 marginStart = dp(2)
                 marginEnd = dp(2)
             })
@@ -67,5 +76,58 @@ internal object SectionNavigation {
             setDisplayHomeAsUpEnabled(false)
             setDisplayShowTitleEnabled(false)
         }
+    }
+
+    private fun withUnreadBadge(tab: TextView): View {
+        val context = tab.context
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).roundToInt()
+        val badge = TextView(context).apply {
+            gravity = Gravity.CENTER
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(177, 25, 36))
+            setBackgroundResource(R.drawable.conversation_unread_badge)
+            minWidth = dp(18)
+            minHeight = dp(16)
+            setPadding(dp(4), 0, dp(4), 0)
+            maxLines = 1
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }
+        val frame = FrameLayout(context).apply {
+            addView(tab, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(2) })
+        }
+        badge.translationX = dp(13).toFloat()
+        val receiver = LocationReceiver2(object : LocationReceiver2.Loader<Int> {
+            override fun load(intent: Intent?) = StorageDatabase.open(context).countUnreadMessages()
+
+            override fun finish(result: Int) {
+                if (!frame.isAttachedToWindow) return
+                badge.visibility = if (result > 0) View.VISIBLE else View.GONE
+                badge.text = if (result > 99) context.getString(R.string.section_unread_badge_overflow)
+                    else NumberFormat.getIntegerInstance().format(result)
+                tab.contentDescription = if (result > 0) context.getString(R.string.section_messages_unread,
+                    tab.text, context.resources.getQuantityString(R.plurals.msg_unread_count, result, result)) else null
+            }
+
+            override fun cancel(result: Int) {}
+        })
+        frame.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            @Suppress("DEPRECATION")
+            override fun onViewAttachedToWindow(view: View) {
+                val filter = IntentFilter(AprsService.MESSAGE)
+                if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                else context.registerReceiver(receiver, filter)
+                receiver.startTask(null)
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                context.unregisterReceiver(receiver)
+            }
+        })
+        return frame
     }
 }

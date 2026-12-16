@@ -356,6 +356,10 @@ class StorageDatabase(context: Context) :
         readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ?", arrayOf(call),
             null, null, "_id ASC", null)
 
+    fun countUnreadMessages(): Int = android.database.DatabaseUtils.queryNumEntries(
+        readableDatabase, Message.TABLE, "${Message.UNREAD} = 1"
+    ).toInt()
+
     fun markMessagesRead(call: String, throughId: Long): Int =
         writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.UNREAD, 0) },
             "call = ? AND _id <= ? AND unread = 1", arrayOf(call, throughId.toString()))
@@ -390,10 +394,15 @@ class StorageDatabase(context: Context) :
         writableDatabase.execSQL("DELETE FROM messages")
     }
 
-    fun getConversations(): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS +
+    fun getConversations(query: String = ""): Cursor {
+        val latest = "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)"
+        val matchingCalls = "call IN (SELECT call FROM messages WHERE call LIKE ? ESCAPE '!' OR text LIKE ? ESCAPE '!')"
+        val pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        return readableDatabase.query(Message.TABLE, Message.COLUMNS +
             "(SELECT COUNT(*) FROM messages AS pending WHERE pending.call = messages.call AND pending.unread = 1) AS ${Message.UNREAD_COUNT}",
-            "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)", null, null, null, "_id DESC")
+            if (query.isEmpty()) latest else "$latest AND $matchingCalls",
+            if (query.isEmpty()) null else arrayOf(pattern, pattern), null, null, "_id DESC")
+    }
 
     companion object {
         private const val TAG = "APRSdroid.Storage"

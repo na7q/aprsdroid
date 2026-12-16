@@ -7,6 +7,8 @@
 <string name="section_hub">Hub</string>
 <string name="section_log">Log</string>
 <string name="section_settings">Settings</string>
+<string name="section_unread_badge_overflow">99+</string>
+<string name="section_messages_unread">%1$s, %2$s</string>
 <string name="app_hub">APRSdroid Hub</string>
 <string name="app_log">APRSdroid Log</string>
 <string name="app_sta">Station Info</string>
@@ -627,6 +629,9 @@
     <string name="msg_take_avatar_photo">Take photo</string>
     <string name="msg_photo_app_unavailable">No app is available for this photo option.</string>
     <string name="msg_recipient_label">To</string>
+    <string name="msg_clear_search">Clear search</string>
+    <string name="msg_search_hint">Search callsigns or messages</string>
+    <string name="msg_search_empty">No matching conversations</string>
     <string name="msg_new_conversation">New message</string>
     <string name="msg_send_action">Send</string>
     <string name="msg_character_count">%1$d / %2$d</string>
