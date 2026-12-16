@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
@@ -24,6 +25,15 @@ class PrefSymbolAct : Activity(), TextWatcher {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.prefsymbol)
+        val ui = ActivityUi(this, object : LoadingIndicator {
+            override fun onStartLoading() = Unit
+            override fun onStopLoading() = Unit
+        })
+        SectionNavigation.attachSettingsNavigation(this, ui, mainSettings = false)
+        actionBar?.apply {
+            setDisplayShowHomeEnabled(false)
+            setDisplayHomeAsUpEnabled(true)
+        }
         overlay = findViewById(R.id.overlay) as EditText
         preview = findViewById(R.id.symbol) as SymbolView
         prefs = PrefsWrapper(this)
@@ -39,6 +49,14 @@ class PrefSymbolAct : Activity(), TextWatcher {
         if (chosen[0] != '/' && chosen[0] != '\\') overlay.setText(chosen[0].toString())
         overlay.addTextChangedListener(this)
         select(chosen)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == android.R.id.home) {
+            finish()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 
     private fun select(symbol: String) {

@@ -15,6 +15,7 @@ import org.aprsdroid.app.StorageDatabase.Post
 class IgateService(private val host: Host, private val prefs: PrefsWrapper) {
     interface Host {
         val version: String
+        fun connectionChanged()
         fun addPost(type: Int, status: String, message: String)
         fun sendThirdPartyPacket(packet: String)
     }
@@ -40,6 +41,8 @@ class IgateService(private val host: Host, private val prefs: PrefsWrapper) {
         info("IGate Stopped")
     }
 
+    fun isActive(): Boolean = active != null
+
     fun isConnectionRunning(): Boolean = active?.connected == true
 
     fun handlePostSubmitData(packet: String) {
@@ -64,12 +67,14 @@ class IgateService(private val host: Host, private val prefs: PrefsWrapper) {
         }
 
         private fun closeSocket() {
+            val wasConnected = connected
             connected = false
             synchronized(this) {
                 writer = null
                 runCatching { socket?.close() }
                 socket = null
             }
+            if (wasConnected) host.connectionChanged()
         }
 
         override fun run() {
@@ -104,6 +109,7 @@ class IgateService(private val host: Host, private val prefs: PrefsWrapper) {
                             writer = output
                             connected = true
                         }
+                        host.connectionChanged()
                         info("Connected to APRS-IS")
                         val input = opened.getInputStream().bufferedReader(java.nio.charset.Charset.defaultCharset())
                         while (active === this) {
@@ -126,6 +132,7 @@ class IgateService(private val host: Host, private val prefs: PrefsWrapper) {
             } finally {
                 closeSocket()
                 synchronized(this@IgateService) { if (active === this) active = null }
+                host.connectionChanged()
             }
         }
 

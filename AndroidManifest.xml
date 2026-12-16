@@ -85,61 +85,61 @@
 		android:alwaysRetainTaskState="true"
 		/>
 	<activity android:name=".PrefsAct" android:label="@string/app_prefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:parentActivityName=".HubActivity"
 		/>
 	<activity android:name=".BackendPrefs" android:label="@string/p__connection"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:parentActivityName=".PrefsAct"
 		/>
 	<activity android:name=".PrefSymbolAct" android:label="@string/p_symbol"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:parentActivityName=".PrefsAct"
 		/>
 	<activity android:name=".LocationPrefs" android:label="@string/p__location"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		/>
 	<activity android:name=".DigiPrefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:label="@string/p__digipeating"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".IgatePrefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:label="@string/p__igating"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 				
 	<activity android:name=".CompressedPrefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:label="@string/p__location_compressed_settings"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 						
 	<activity android:name=".MessagingPrefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:label="@string/p__messaging"
 		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".NotificationPrefs"
-		android:theme="@style/BlackBackgroundTheme"
+		android:theme="@style/ModernSettingsTheme"
 		android:label="@string/p__notification"
-		android:parentActivityName=".NotificationPrefs"
+		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		
 	<activity android:name=".PrivacyPrefs"
-		android:theme="@style/BlackBackgroundTheme"
-		android:label="@string/p__location"
-		android:parentActivityName=".PrivacyPrefs"
+		android:theme="@style/ModernSettingsTheme"
+		android:label="@string/p_privacy"
+		android:parentActivityName=".PrefsAct"
 		android:launchMode="singleTop"
 		android:configChanges="orientation|keyboardHidden|screenSize" />
 		

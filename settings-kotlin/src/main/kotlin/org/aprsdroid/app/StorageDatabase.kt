@@ -7,7 +7,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.preference.PreferenceManager
 import android.util.Log
-import android.widget.FilterQueryProvider
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -348,8 +347,12 @@ class StorageDatabase(context: Context) :
             null, null, null, null)
     }
 
-    fun getPostFilter(limit: String?): FilterQueryProvider = FilterQueryProvider { constraint ->
-        getPosts("MESSAGE LIKE ?", arrayOf("%$constraint%"), limit)
+    fun getFilteredPosts(query: String, limit: String?): Cursor {
+        if (query.isEmpty()) return getPosts(limit)
+        val escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        val pattern = "%$escaped%"
+        return getPosts("message LIKE ? ESCAPE '!' OR status LIKE ? ESCAPE '!'",
+            arrayOf(pattern, pattern), limit)
     }
 
     fun getMessages(call: String): Cursor =

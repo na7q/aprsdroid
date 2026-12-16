@@ -1,6 +1,5 @@
 package org.aprsdroid.app
 
-import android.app.ActionBar
 import android.app.AlertDialog
 import android.app.ListActivity
 import android.content.ActivityNotFoundException
@@ -12,7 +11,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.Cursor
 import android.graphics.Bitmap
-import android.graphics.PorterDuff
 import android.os.Bundle
 import android.provider.ContactsContract.Contacts
 import android.provider.MediaStore
@@ -82,7 +80,6 @@ open class LoadingListActivity(private val menuId: Int = -1) : ListActivity(), L
 
 @Suppress("DEPRECATION")
 open class MainListActivity(private val launchName: String, menuId: Int) : LoadingListActivity(menuId) {
-    private val startStop by lazy { findViewById(R.id.startstopbtn) as Button }
     private val mic = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             setProgress(intent.getIntExtra("level", 100) * 99)
@@ -93,15 +90,6 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
     }
 
     protected fun onContentViewLoaded() {
-        findViewById<View>(R.id.singlebtn).setOnClickListener {
-            ui.startAprsService(ActivityUi.START_SERVICE_ONCE)
-            setupButtons(true)
-        }
-        startStop.setOnClickListener {
-            val running = AprsService.running
-            if (running) ui.stopAprsService() else ui.startAprsService(ActivityUi.START_SERVICE)
-            setupButtons(!running)
-        }
         registerForContextMenu(listView)
     }
 
@@ -109,7 +97,6 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         super.onResume()
         ui.checkConfig()
         updateLinkStatus()
-        setupButtons(AprsService.running)
         ui.makeLaunchActivity(launchName)
         registerReceiver(mic, IntentFilter(AprsService.MICLEVEL))
         registerReceiver(link, IntentFilter().apply {
@@ -125,46 +112,83 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         super.onPause()
     }
 
+    protected fun styleSectionList(emptyText: Int, showDividers: Boolean = true) {
+        listView.divider = if (showDividers) android.graphics.drawable.ColorDrawable(0xff20252d.toInt()) else null
+        listView.dividerHeight = if (showDividers) 1 else 0
+        findViewById<TextView>(android.R.id.empty).apply {
+            setText(emptyText)
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xffaab6c6.toInt())
+            textSize = 15f
+        }
+    }
+
     private fun updateLinkStatus() {
         val status = findViewById<TextView>(R.id.aprs_link_status)
         val error = AprsService.link_error
         status.visibility = if (error == 0) View.GONE else View.VISIBLE
         if (error != 0) status.text = getString(R.string.status_linkoff, getString(error))
     }
-
-    private fun setupButtons(running: Boolean) {
-        val shade = if (running) 0xffffc0c0.toInt() else 0xffc0ffc0.toInt()
-        startStop.background.setColorFilter(shade, PorterDuff.Mode.MULTIPLY)
-        startStop.setText(if (running) R.string.stoplog else R.string.startlog)
-    }
-
-    override fun onStopLoading() {
-        super.onStopLoading()
-        setupButtons(AprsService.running)
-    }
 }
 
 class LogActivity : MainListActivity("log", R.id.log) {
     private val database by lazy { StorageDatabase.open(this) }
-    private val rows by lazy { PostListAdapter(this) }
+    private val rows by lazy { PostListAdapter(this, modernLog = true) }
     private var resumed = false
-    private val loader = LocationReceiver2(object : LocationReceiver2.Loader<Cursor> {
-        override fun load(intent: Intent?) = database.getPosts("300").apply { count }
-        override fun finish(result: Cursor) {
-            if (!resumed || listView.hasTextFilter()) result.close() else rows.changeCursor(result)
-            if (resumed) onStopLoading()
+    @Volatile private var query = ""
+    private val loader = LocationReceiver2(object : LocationReceiver2.Loader<Pair<String, Cursor>> {
+        override fun load(intent: Intent?): Pair<String, Cursor> {
+            val request = query
+            return request to database.getFilteredPosts(request, "300").apply { count }
         }
-        override fun cancel(result: Cursor) = result.close()
+
+        override fun finish(result: Pair<String, Cursor>) {
+            val (request, cursor) = result
+            if (!resumed || request != query) {
+                cursor.close()
+                return
+            }
+            rows.changeCursor(cursor)
+            findViewById<TextView>(android.R.id.empty).setText(
+                if (request.isEmpty()) R.string.log_no_packets else R.string.log_no_results)
+            onStopLoading()
+        }
+
+        override fun cancel(result: Pair<String, Cursor>) = result.second.close()
     })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SectionNavigation.setContent(this, R.layout.main, R.id.log, ui)
+        SectionNavigation.setContent(this, R.layout.log_feed, R.id.log, ui)
         onContentViewLoaded()
-        onStartLoading()
-        rows.filterQueryProvider = database.getPostFilter("300")
         listAdapter = rows
-        listView.isTextFilterEnabled = true
+        val input = findViewById<EditText>(R.id.message_search_input)
+        val capsule = findViewById<View>(R.id.message_search_capsule)
+        val clear = findViewById<View>(R.id.message_search_clear)
+        input.setHint(R.string.log_search_hint)
+        input.setText(savedInstanceState?.getString("logQuery").orEmpty())
+        query = input.text.toString().trim()
+        clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
+        input.setOnFocusChangeListener { _, focused -> capsule.isActivated = focused }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: Editable?) {
+                query = text.toString().trim()
+                clear.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (resumed) loader.startTask(null)
+            }
+        })
+        clear.setOnClickListener { input.text.clear() }
+        findViewById<View>(R.id.log_export).setOnClickListener {
+            onStartLoading()
+            ui.exportLog(null)
+        }
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putString("logQuery", findViewById<EditText>(R.id.message_search_input).text.toString())
     }
 
     override fun onResume() {
@@ -172,7 +196,6 @@ class LogActivity : MainListActivity("log", R.id.log) {
         resumed = true
         registerReceiver(loader, IntentFilter(AprsService.UPDATE))
         loader.startTask(null)
-        listView.requestFocus()
     }
 
     override fun onPause() {
@@ -208,6 +231,7 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
         onStartLoading()
         listAdapter = rows
         listView.isTextFilterEnabled = true
+        styleSectionList(R.string.hub_no_stations)
     }
 
     override fun onDestroy() {
@@ -333,11 +357,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
             } else false
         }
         clear.setOnClickListener { input.text.clear() }
-        actionBar?.apply {
-            setCustomView(bar, ActionBar.LayoutParams(
-                ActionBar.LayoutParams.MATCH_PARENT, ActionBar.LayoutParams.MATCH_PARENT))
-            setDisplayShowCustomEnabled(true)
-        }
+        TrackingToolbar.install(this, ui, compact = true, search = bar)
         input.setText(query)
         input.clearFocus()
     }

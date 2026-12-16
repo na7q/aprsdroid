@@ -90,6 +90,8 @@ internal class MapControllerUi(
         listOf(R.menu.options_map, R.menu.context_call, R.menu.options_activities, R.menu.options)
             .forEach { activity.menuInflater.inflate(it, menu) }
         menu.findItem(R.id.map).isVisible = false
+        menu.findItem(R.id.startstopbtn).isVisible = false
+        menu.findItem(R.id.singlebtn).isVisible = false
         if (isCoordinateChooser) for (index in 0 until menu.size()) menu.getItem(index).isVisible = false
         return true
     }
@@ -102,6 +104,8 @@ internal class MapControllerUi(
         menu.setGroupVisible(R.id.menu_context_call, tracking)
         menu.setGroupVisible(R.id.menu_options_activities, false)
         menu.setGroupVisible(R.id.menu_options, !tracking)
+        menu.findItem(R.id.startstopbtn).isVisible = false
+        menu.findItem(R.id.singlebtn).isVisible = false
         val modes = menu.findItem(R.id.overlays).subMenu ?: return true
         val current = MapModes.defaultMapMode(activity, prefs)
         for (mode in MapModes.modes()) {

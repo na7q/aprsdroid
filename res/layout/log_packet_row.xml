@@ -1,0 +1,33 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="56dp" android:orientation="horizontal"
+    android:paddingStart="12dp" android:paddingEnd="12dp"
+    android:paddingTop="10dp" android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:layout_width="80dp" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_marginEnd="10dp">
+        <TextView
+            android:id="@id/listts"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:fontFamily="monospace" android:textColor="#A7B2C3" android:textSize="12sp" />
+        <TextView
+            android:id="@+id/log_packet_type"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:fontFamily="sans-serif-medium"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView
+            android:id="@id/listmessage"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp" android:textColor="#E4EAF3" android:textSize="14sp" />
+        <TextView
+            android:id="@id/liststatus"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:textColor="#ADB8C9" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

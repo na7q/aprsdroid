@@ -1,0 +1,51 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:focusableInTouchMode="true">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginStart="6dp" android:layout_marginEnd="12dp"
+        android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <include layout="@layout/message_toolbar_search"
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" />
+        <Button
+            android:id="@+id/log_export"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:layout_marginStart="6dp" android:minWidth="0dp"
+            android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:background="@drawable/log_export_background"
+            android:text="@string/log_export_button"
+            android:contentDescription="@string/export_log"
+            android:textAllCaps="false" android:textColor="#B8CEF0"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp" android:layout_marginBottom="8dp"
+        android:background="@drawable/log_feed_background" android:clipToOutline="true">
+        <ListView
+            android:id="@android:id/list"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:descendantFocusability="blocksDescendants"
+            android:divider="#353B46" android:dividerHeight="1dp"
+            android:footerDividersEnabled="false" />
+        <TextView
+            android:id="@android:id/empty"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="16dp"
+            android:text="@string/log_no_packets" android:textColor="#B4BECF"
+            android:textSize="15sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@id/aprs_link_status"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="4dp" android:paddingBottom="4dp"
+        android:textColor="#FFB7AF" android:textSize="13sp"
+        android:accessibilityLiveRegion="polite" android:visibility="gone" />
+</LinearLayout>

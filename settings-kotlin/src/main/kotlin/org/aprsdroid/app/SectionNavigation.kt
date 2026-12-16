@@ -30,12 +30,31 @@ internal object SectionNavigation {
     )
 
     fun setContent(activity: Activity, layout: Int, current: Int, ui: ActivityUi) {
+        val content = activity.layoutInflater.inflate(layout, null)
+        activity.setContentView(wrap(activity, content, current, ui))
+        activity.actionBar?.apply {
+            setDisplayShowHomeEnabled(false)
+            setDisplayHomeAsUpEnabled(false)
+            setDisplayShowTitleEnabled(false)
+        }
+        if (current != R.id.conversations) TrackingToolbar.install(activity, ui, compact = current == R.id.map)
+    }
+
+    fun attachSettingsNavigation(activity: Activity, ui: ActivityUi, mainSettings: Boolean) {
+        val container = activity.findViewById<FrameLayout>(android.R.id.content)
+        val content = container.getChildAt(0) ?: return
+        container.removeView(content)
+        container.addView(wrap(activity, content, R.id.preferences, ui, reselect = !mainSettings),
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun wrap(activity: Activity, content: View, current: Int, ui: ActivityUi,
+                     reselect: Boolean = false): LinearLayout {
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).roundToInt()
 
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(activity.layoutInflater.inflate(layout, root, false),
-            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         root.addView(View(activity).apply { setBackgroundColor(Color.rgb(42, 45, 51)) },
             LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
         val bar = LinearLayout(activity).apply {
@@ -61,7 +80,7 @@ internal object SectionNavigation {
                 setBackgroundResource(R.drawable.section_tab_background)
                 isSelected = selected
                 isFocusable = true
-                setOnClickListener { if (!selected) ui.openSection(destination.id) }
+                setOnClickListener { if (!selected || reselect) ui.openSection(destination.id) }
             }
             val item = if (destination.id == R.id.conversations) withUnreadBadge(tab) else tab
             bar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
@@ -70,12 +89,7 @@ internal object SectionNavigation {
             })
         }
         root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        activity.setContentView(root)
-        activity.actionBar?.apply {
-            setDisplayShowHomeEnabled(false)
-            setDisplayHomeAsUpEnabled(false)
-            setDisplayShowTitleEnabled(false)
-        }
+        return root
     }
 
     private fun withUnreadBadge(tab: TextView): View {

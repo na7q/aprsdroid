@@ -3,11 +3,11 @@
     android:layout_width="match_parent" android:layout_height="match_parent">
     <LinearLayout android:id="@+id/message_search_capsule"
         android:layout_width="match_parent" android:layout_height="40dp"
-        android:layout_gravity="center_vertical" android:layout_marginStart="12dp"
+        android:layout_gravity="center_vertical" android:layout_marginStart="6dp"
         android:layout_marginEnd="4dp" android:gravity="center_vertical"
         android:orientation="horizontal" android:background="@drawable/message_search_background">
         <ImageView android:layout_width="20dp" android:layout_height="20dp"
-            android:layout_marginStart="12dp" android:layout_marginEnd="8dp"
+            android:layout_marginStart="6dp" android:layout_marginEnd="4dp"
             android:importantForAccessibility="no" android:src="@drawable/message_search_icon" />
         <EditText android:id="@+id/message_search_input"
             android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
@@ -18,7 +18,7 @@
             android:hint="@string/msg_search_hint" android:textSize="14sp"
             android:textColor="#F1F3F6" android:textColorHint="#B7BEC7" />
         <ImageButton android:id="@+id/message_search_clear"
-            android:layout_width="48dp" android:layout_height="match_parent"
+            android:layout_width="36dp" android:layout_height="match_parent"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:layout_gravity="center_vertical" android:visibility="gone"
             android:scaleType="center" android:src="@drawable/message_search_clear_icon"

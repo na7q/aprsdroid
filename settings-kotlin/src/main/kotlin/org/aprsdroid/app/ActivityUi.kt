@@ -195,6 +195,10 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         inflater.inflate(R.menu.options, menu)
         val mainSections = listOf(R.id.hub, R.id.map, R.id.log, R.id.conversations)
         for (id in mainSections) menu.findItem(id).isVisible = own !in mainSections
+        if (own in mainSections) {
+            menu.findItem(R.id.startstopbtn).isVisible = false
+            menu.findItem(R.id.singlebtn).isVisible = false
+        }
         menu.findItem(R.id.age).isVisible = own == R.id.map || own == R.id.hub
         menu.findItem(R.id.sortby).isVisible = own == R.id.hub
         menu.findItem(R.id.overlays).isVisible = own == R.id.map
@@ -245,7 +249,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             R.id.log -> reorder(LogActivity::class.java)
             R.id.conversations -> reorder(ConversationsActivity::class.java)
             R.id.map -> MapModes.startMap(activity, prefs, "")
-            R.id.preferences -> activity.startActivity(Intent(activity, PrefsAct::class.java))
+            R.id.preferences -> reorder(PrefsAct::class.java)
         }
     }
 
@@ -312,7 +316,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         }.execute()
     }
 
-    private fun exportLog(call: String?) {
+    internal fun exportLog(call: String?) {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())
         val file = File(ExportFiles.directory(), "aprsdroid-$stamp.log")
         val storage = StorageDatabase.open(activity)

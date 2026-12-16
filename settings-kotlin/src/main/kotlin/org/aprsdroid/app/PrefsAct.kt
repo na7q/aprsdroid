@@ -23,9 +23,12 @@ import org.json.JSONObject
 @Suppress("DEPRECATION")
 class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
     private val prefs by lazy { PrefsWrapper(this) }
+    override val isMainSettings = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        actionBar?.setDisplayShowTitleEnabled(false)
+        TrackingToolbar.install(this, settingsUi)
         findPreference("all_files_access")?.setOnPreferenceClickListener {
             openAllFilesAccessSettings()
             true
@@ -33,6 +36,12 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
         findPreference("tilepath").setOnPreferenceClickListener {
             pickFile(R.string.p_mbtiles_file_picker_title, PICK_MAP, true)
             true
+        }
+    }
+
+    override fun onRequestPermissionsResult(action: Int, permissions: Array<String>, results: IntArray) {
+        if (!settingsUi.permissionResult(action, permissions, results)) {
+            super.onRequestPermissionsResult(action, permissions, results)
         }
     }
 

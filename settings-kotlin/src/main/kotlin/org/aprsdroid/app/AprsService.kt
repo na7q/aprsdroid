@@ -29,6 +29,9 @@ class AprsService : Service(), PacketServiceHost {
     private val transmitter = Executors.newCachedThreadPool()
     @Volatile private var poster: PacketBackend? = null
     private var singleShot = false
+    private var primaryReady = false
+    private var aprsIsPrimary = false
+    private var sendOnlyPrimary = false
     private var igateRunning = false
     private var receiverRegistered = false
 
@@ -56,6 +59,11 @@ class AprsService : Service(), PacketServiceHost {
     }) }
     private val igate by lazy { IgateService(object : IgateService.Host {
         override val version: String get() = this@AprsService.version
+        override fun connectionChanged() {
+            handler.post {
+                if (running && poster != null) publishHubStatus()
+            }
+        }
         override fun addPost(type: Int, status: String, message: String) =
             this@AprsService.addPost(type, status, message)
         override fun sendThirdPartyPacket(packet: String) = sendForwardedPacket(packet, IS_TO_RF)
@@ -110,13 +118,20 @@ class AprsService : Service(), PacketServiceHost {
         if (intent.action == SERVICE_ONCE) {
             singleShot = !running || singleShot
             if (singleShot) toastStart(R.string.service_once)
-        } else toastStart(R.string.service_start)
+        } else {
+            if (intent.action == SERVICE) singleShot = false
+            toastStart(R.string.service_start)
+        }
 
         foreground(prefs.getCallSsid())
         if (running) {
-            posterStarted()
+            publishHubStatus()
+            if (primaryReady) posterStarted()
         } else {
             running = true
+            aprsIsPrimary = prefs.getProto() == "aprsis"
+            sendOnlyPrimary = aprsIsPrimary && AprsBackend.defaultBackendInfo(prefs).name in setOf("http", "udp")
+            publishHubStatus()
             val adapter = AprsBackend.createUploader(this, prefs)
             poster = adapter
             if (adapter.start()) posterStarted()
@@ -144,16 +159,20 @@ class AprsService : Service(), PacketServiceHost {
         if (prefs.getBoolean("service_running", false) && prefs.isIgateEnabled() && supportsIgate()) {
             igate.start()
             igateRunning = true
+            publishHubStatus()
         }
     }
 
     private fun stopIgate() {
         igate.stop()
         igateRunning = false
+        publishHubStatus()
     }
 
     private fun posterStarted() {
         if (!running) return
+        primaryReady = true
+        publishHubStatus()
         Log.d(TAG, "onPosterStarted")
         val locationStatus = locationSource.start(singleShot)
         val call = prefs.getCallSsid()
@@ -171,6 +190,7 @@ class AprsService : Service(), PacketServiceHost {
         running = false
         link_error = 0
         poster = null
+        publishHubStatus()
         if (previous != null) {
             previous.stop()
             showToast(getString(R.string.service_stop))
@@ -369,19 +389,56 @@ class AprsService : Service(), PacketServiceHost {
     override fun postAbort(message: String) = postAddPost(Post.TYPE_ERROR, R.string.post_error, message)
     override fun postPosterStarted() { handler.post { posterStarted() } }
 
+    private fun publishHubStatus() {
+        val primary = when {
+            !running -> LinkState.OFF
+            sendOnlyPrimary -> LinkState.SEND_ONLY
+            !primaryReady || link_error != 0 -> LinkState.CONNECTING
+            else -> LinkState.READY
+        }
+        val updated = HubStatus(
+            rf = if (aprsIsPrimary) LinkState.OFF else primary,
+            aprsIs = if (aprsIsPrimary) primary else when {
+                !running || !igateRunning -> LinkState.OFF
+                igate.isConnectionRunning() -> LinkState.READY
+                igate.isActive() -> LinkState.CONNECTING
+                else -> LinkState.OFF
+            },
+            tracking = running && !singleShot
+        )
+        if (hubStatus == updated) return
+        hubStatus = updated
+        sendBroadcast(Intent(HUB_STATUS_CHANGED).setPackage(packageName))
+    }
+
     override fun postLinkOn(message: Int) {
         link_error = 0
         sendBroadcast(Intent(LINK_ON).putExtra(LINK_INFO, message))
         foreground(getString(R.string.status_linkon, getString(message)))
+        handler.post { if (running && poster != null) publishHubStatus() }
     }
 
     override fun postLinkOff(message: Int) {
         link_error = message
         sendBroadcast(Intent(LINK_OFF).putExtra(LINK_INFO, message))
         foreground(getString(R.string.status_linkoff, getString(message)))
+        handler.post { if (running && poster != null) publishHubStatus() }
     }
 
+    internal enum class LinkState { OFF, CONNECTING, READY, SEND_ONLY }
+
+    internal data class HubStatus(
+        val rf: LinkState = LinkState.OFF,
+        val aprsIs: LinkState = LinkState.OFF,
+        val tracking: Boolean = false
+    )
+
     companion object {
+        internal const val HUB_STATUS_CHANGED = "org.aprsdroid.app.HUB_STATUS_CHANGED"
+
+        @Volatile internal var hubStatus = HubStatus()
+            private set
+
         private const val TAG = "APRSdroid.Service"
         private const val DIGIPEATED = "Digipeated"
         private const val IS_TO_RF = "APRS-IS > RF"

@@ -27,11 +27,4 @@ xmlns:android="http://schemas.android.com/apk/res/android"
     android:paddingTop="4dp" android:paddingBottom="4dp"
     android:textColor="#FFB7AF" android:textSize="13sp"
     android:accessibilityLiveRegion="polite" android:visibility="gone" />
-<LinearLayout
-android:id="@+id/buttonlayout"
-android:layout_width="fill_parent"
-android:layout_height="wrap_content"
-android:orientation="horizontal">
-<include layout="@layout/buttons" />
-</LinearLayout>
 </LinearLayout>

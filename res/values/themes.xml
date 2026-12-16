@@ -23,6 +23,15 @@
         <item name="android:textSize">20sp</item>
     </style>
 
+    <style name="ModernSettingsTheme" parent="@android:style/Theme.Material">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:colorAccent">#9BBEED</item>
+        <item name="android:colorControlActivated">#9BBEED</item>
+        <item name="android:colorPrimary">#15171B</item>
+        <item name="android:colorPrimaryDark">#101114</item>
+    </style>
+
     <style name="MapViewTheme"
            parent="@android:style/Theme.Holo">
 	<item name="android:windowActionBarOverlay">true</item>

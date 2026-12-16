@@ -20,6 +20,19 @@
 <string name="e_toolong_callsign">Your callsign is too long for Packet Radio!</string>
 <string name="anon_warning">Without a passcode, your reports will not be propagated!</string>
 <string name="mininterval">Minimum update time is 1 minute!</string>
+<string name="tracking_menu">Tracking</string>
+<string name="tracking_menu_active">Tracking, active</string>
+<string name="hub_no_stations">No stations heard yet</string>
+<string name="hub_speed_metric">%1$.1f km/h</string>
+<string name="hub_speed_imperial">%1$.1f mph</string>
+<string name="hub_station_course">Course %1$.1f°</string>
+<string name="hub_rf">RF</string>
+<string name="hub_aprs_is">APRS-IS</string>
+<string name="hub_link_ready">Connected or ready</string>
+<string name="hub_link_connecting">Connecting</string>
+<string name="hub_link_send_only">Send only</string>
+<string name="hub_link_off">Inactive</string>
+<string name="hub_link_summary">%1$s, %2$s</string>
 <string name="singlelog">Send Position</string>
 <string name="startlog">Start Tracking</string>
 <string name="stoplog">Stop Tracking</string>
@@ -65,6 +78,14 @@
 <string name="service_no_location">You need to enable either GPS or Network Location for APRSdroid to work properly!</string>
 <string name="service_sm_no_gps">SmartBeaconing™ requires GPS!</string>
 <!-- service result codes -->
+<string name="log_search_hint">Search packets</string>
+<string name="log_no_results">No matching packets</string>
+<string name="log_export_button">Export</string>
+<string name="log_no_packets">No packets logged yet</string>
+<string name="log_packet_outgoing">Outgoing</string>
+<string name="log_packet_transmit">Transmit</string>
+<string name="log_packet_digipeated">Digipeated</string>
+<string name="log_packet_info">Info</string>
 <string name="post_error">Error</string>
 <string name="post_incmg">Received</string>
 <string name="post_info"></string>
