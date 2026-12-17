@@ -16,6 +16,9 @@
 		android:title="@string/clear_log"
 		android:alphabeticShortcut="c"
 		android:icon="@android:drawable/ic_menu_delete" />
+	<item android:id="@+id/delete_all_bulletins"
+		android:title="@string/msg_delete_all_bulletins"
+		android:visible="false" />
 	<item android:id="@+id/clearallmessages"
 		android:title="@string/clearallmessages"
 		android:alphabeticShortcut="d"

@@ -16,7 +16,15 @@
     </style>
 
     <style name="SectionHeaderTheme" parent="@style/BlackBackgroundTheme">
+        <item name="android:windowAnimationStyle">@style/InternalScreenAnimations</item>
         <item name="android:actionBarStyle">@style/SectionActionBar</item>
+    </style>
+
+    <style name="InternalScreenAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/hold_screen</item>
+        <item name="android:activityOpenExitAnimation">@anim/hold_screen</item>
+        <item name="android:activityCloseEnterAnimation">@anim/hold_screen</item>
+        <item name="android:activityCloseExitAnimation">@anim/hold_screen</item>
     </style>
 
     <style name="SectionActionBar" parent="@android:style/Widget.Holo.ActionBar.Solid">
@@ -30,6 +38,7 @@
     </style>
 
     <style name="ModernSettingsTheme" parent="@android:style/Theme.Material">
+        <item name="android:windowAnimationStyle">@style/InternalScreenAnimations</item>
         <item name="android:alertDialogTheme">@style/RoundedAlertDialogTheme</item>
         <item name="android:popupMenuStyle">@style/RoundedPopupMenu</item>
         <item name="android:actionOverflowMenuStyle">@style/RoundedPopupMenu</item>
@@ -78,6 +87,7 @@
     </style>
 
     <style name="MapViewTheme" parent="@style/DarkPopupTheme">
+        <item name="android:windowAnimationStyle">@style/InternalScreenAnimations</item>
 	<item name="android:windowActionBarOverlay">false</item>
 	<item name="android:actionBarStyle">@style/Map.ActionBar</item>
     </style>

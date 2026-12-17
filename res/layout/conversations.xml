@@ -39,7 +39,7 @@
         android:layout_marginBottom="8dp"
         android:background="@drawable/section_feed_background"
         android:clipToOutline="true">
-        <ListView android:id="@android:id/list"
+        <org.aprsdroid.app.ConversationSwipeList android:id="@android:id/list"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:overScrollMode="never"
             android:descendantFocusability="blocksDescendants"

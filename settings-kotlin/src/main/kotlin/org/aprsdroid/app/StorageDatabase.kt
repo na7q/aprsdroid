@@ -402,9 +402,13 @@ class StorageDatabase(context: Context) :
             arrayOf(call, kind.id.toString()),
             null, null, "_id ASC", null)
 
-    fun countUnreadMessages(): Int = android.database.DatabaseUtils.queryNumEntries(
-        readableDatabase, Message.TABLE, "${Message.UNREAD} = 1"
-    ).toInt()
+    fun countUnreadByKind(): Map<MessageKind, Int> =
+        readableDatabase.query(Message.TABLE, arrayOf(Message.KIND, "COUNT(*)"),
+            "${Message.UNREAD} = 1", null, Message.KIND, null, null).use { rows ->
+            val counts = mutableMapOf<MessageKind, Int>()
+            while (rows.moveToNext()) counts[MessageKind.fromId(rows.getInt(0))] = rows.getInt(1)
+            counts
+        }
 
     fun markMessagesRead(call: String, throughId: Long, kind: MessageKind): Int =
         writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.UNREAD, 0) },
@@ -456,6 +460,23 @@ class StorageDatabase(context: Context) :
 
     fun deleteMessages(call: String, kind: MessageKind = MessageKind.DIRECT) {
         writableDatabase.delete(Message.TABLE, "call = ? AND is_group = ?", arrayOf(call, kind.id.toString()))
+    }
+
+    fun bulletinDeletionSnapshot(): Pair<Int, Long> =
+        readableDatabase.query(Message.TABLE, arrayOf("COUNT(*)", "MAX(_id)"),
+            "is_group = ?", arrayOf(MessageKind.BULLETIN.id.toString()), null, null, null).use { rows ->
+            rows.moveToFirst()
+            rows.getInt(0) to rows.getLong(1)
+        }
+
+    fun deleteBulletins(throughId: Long) {
+        writableDatabase.delete(Message.TABLE, "is_group = ? AND _id <= ?",
+            arrayOf(MessageKind.BULLETIN.id.toString(), throughId.toString()))
+    }
+
+    fun deleteBulletin(id: Long) {
+        writableDatabase.delete(Message.TABLE, "is_group = ? AND _id = ?",
+            arrayOf(MessageKind.BULLETIN.id.toString(), id.toString()))
     }
 
     fun deleteAllMessages() {

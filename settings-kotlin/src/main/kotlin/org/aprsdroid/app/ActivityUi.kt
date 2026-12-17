@@ -35,16 +35,20 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
     val prefs by lazy { PrefsWrapper(activity) }
 
     private fun toast(text: CharSequence?) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
-    fun openDetails(call: String) = openStation(StationActivity::class.java, call)
-    fun openMessaging(call: String, kind: MessageKind = MessageKind.DIRECT) {
-        activity.startActivity(Intent(activity, MessageActivity::class.java).setData(Uri.parse(call))
-            .putExtra(MessageKind.EXTRA, kind.id))
-    }
-    fun openNewMessage(kind: MessageKind = MessageKind.DIRECT) =
-        activity.startActivity(Intent(activity, MessageActivity::class.java).putExtra(MessageKind.EXTRA, kind.id))
+    fun openDetails(call: String) =
+        openAppScreen(Intent(activity, StationActivity::class.java).setData(Uri.parse(call)))
 
-    private fun openStation(type: Class<*>, call: String) {
-        activity.startActivity(Intent(activity, type).setData(Uri.parse(call)))
+    fun openMessaging(call: String, kind: MessageKind = MessageKind.DIRECT) =
+        openAppScreen(Intent(activity, MessageActivity::class.java).setData(Uri.parse(call))
+            .putExtra(MessageKind.EXTRA, kind.id))
+
+    fun openNewMessage(kind: MessageKind = MessageKind.DIRECT) =
+        openAppScreen(Intent(activity, MessageActivity::class.java).putExtra(MessageKind.EXTRA, kind.id))
+
+    private fun openAppScreen(intent: Intent) {
+        // The navigation bars belong to each activity window.
+        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        activity.overridePendingTransition(0, 0)
     }
 
     fun trackOnMap(call: String) {
@@ -260,7 +264,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             R.id.singlebtn -> startAprsService(START_SERVICE_ONCE)
             android.R.id.home -> {
                 if (!activity.isTaskRoot) return false
-                activity.startActivity(Intent(activity, HubActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                openAppScreen(Intent(activity, HubActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 activity.finish()
             }
             else -> return false
@@ -268,7 +272,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         return true
     }
 
-    internal fun openSection(id: Int, animate: Boolean = true) {
+    internal fun openSection(id: Int) {
         val intent = when (id) {
             R.id.hub -> Intent(activity, HubActivity::class.java)
             R.id.log -> Intent(activity, LogActivity::class.java)
@@ -278,10 +282,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             else -> return
         }.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
-        // Each tab is a separate Activity, so a window animation would also move its bottom bar.
-        if (!animate) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        activity.startActivity(intent)
-        if (!animate) activity.overridePendingTransition(0, 0)
+        openAppScreen(intent)
     }
 
     fun cursor(info: ContextMenu.ContextMenuInfo?): Cursor? {
@@ -335,7 +336,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         }
     }
 
-    private fun editDatabase(result: Intent, operation: (StorageDatabase) -> Unit) {
+    internal fun editDatabase(result: Intent, operation: (StorageDatabase) -> Unit) {
         val storage = StorageDatabase.open(activity)
         object : AsyncTask<Void, Void, Unit>() {
             override fun doInBackground(vararg args: Void?) = operation(storage)

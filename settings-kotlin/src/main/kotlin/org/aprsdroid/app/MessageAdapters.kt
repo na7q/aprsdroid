@@ -47,7 +47,8 @@ abstract class MessageCursorAdapter(
     }
 }
 
-class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, R.layout.conversationview,
+class ConversationListAdapter(context: Context, private val swipeList: ConversationSwipeList,
+                              private val deleteThread: (String, MessageKind) -> Unit) : MessageCursorAdapter(context, R.layout.conversationview,
     arrayOf(Message.CALL, Message.TEXT), intArrayOf(R.id.call, R.id.message)) {
 
     @Volatile private var query = ""
@@ -73,19 +74,18 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
     override fun load(intent: Intent?): Cursor = database.getConversations(query, kindFilter).apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
-        val resources = context.resources
-        val inset = resources.getDimensionPixelSize(R.dimen.conversation_row_inset)
-        // At the end of the list the button overlaps the last row, so reserve width inside that row.
-        val endPadding = if (cursor.isLast) inset +
-            resources.getDimensionPixelSize(R.dimen.new_chat_button_size) +
-            resources.getDimensionPixelSize(R.dimen.new_chat_button_inset) else inset
-        view.setPaddingRelative(view.paddingStart, view.paddingTop, endPadding, view.paddingBottom)
+        val delete = view.findViewById<View>(R.id.conversation_delete)
         val timestamp = cursor.getLong(Message.COLUMN_TS)
         (view.findViewById(R.id.ts) as TextView).text = DateUtils.getRelativeTimeSpanString(context, timestamp)
         super.bindView(view, context, cursor)
         val avatar = view.findViewById<android.widget.ImageView>(R.id.conversation_avatar)
         val call = cursor.getString(Message.COLUMN_CALL)
         val kind = MessageKind.fromId(cursor.getInt(Message.COLUMN_KIND))
+        delete.setOnClickListener {
+            swipeList.closeSwipe()
+            deleteThread(call, kind)
+        }
+        swipeList.bindSwipeRow(view, cursor.getLong(0))
         if (kind != MessageKind.DIRECT) {
             avatar.backgroundTintList = null
             avatar.scaleType = android.widget.ImageView.ScaleType.CENTER

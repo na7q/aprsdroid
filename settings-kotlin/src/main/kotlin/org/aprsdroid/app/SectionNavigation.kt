@@ -89,7 +89,7 @@ internal object SectionNavigation {
                 isSelected = selected
                 isFocusable = true
                 setOnClickListener {
-                    if (!selected || reselect) ui.openSection(destination.id, animate = false)
+                    if (!selected || reselect) ui.openSection(destination.id)
                 }
             }
             val item = if (destination.id == R.id.conversations) withUnreadBadge(tab) else tab
@@ -125,21 +125,32 @@ internal object SectionNavigation {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(2) })
         }
         badge.translationX = dp(13).toFloat()
-        val receiver = LocationReceiver2(object : LocationReceiver2.Loader<Int> {
-            override fun load(intent: Intent?) = StorageDatabase.open(context).countUnreadMessages()
+        observeUnreadCounts(frame) { counts ->
+            val unread = (counts[MessageKind.DIRECT] ?: 0) + (counts[MessageKind.GROUP] ?: 0)
+            badge.visibility = if (unread > 0) View.VISIBLE else View.GONE
+            badge.text = unreadBadgeText(context, unread)
+            tab.contentDescription = if (unread > 0) context.getString(R.string.section_messages_unread,
+                tab.text, context.resources.getQuantityString(R.plurals.msg_unread_count, unread, unread)) else null
+        }
+        return frame
+    }
 
-            override fun finish(result: Int) {
-                if (!frame.isAttachedToWindow) return
-                badge.visibility = if (result > 0) View.VISIBLE else View.GONE
-                badge.text = if (result > 99) context.getString(R.string.section_unread_badge_overflow)
-                    else NumberFormat.getIntegerInstance().format(result)
-                tab.contentDescription = if (result > 0) context.getString(R.string.section_messages_unread,
-                    tab.text, context.resources.getQuantityString(R.plurals.msg_unread_count, result, result)) else null
+    fun unreadBadgeText(context: Context, count: Int): String =
+        if (count > 99) context.getString(R.string.section_unread_badge_overflow)
+        else NumberFormat.getIntegerInstance().format(count)
+
+    fun observeUnreadCounts(anchor: View, onChanged: (Map<MessageKind, Int>) -> Unit) {
+        val context = anchor.context
+        val receiver = LocationReceiver2(object : LocationReceiver2.Loader<Map<MessageKind, Int>> {
+            override fun load(intent: Intent?) = StorageDatabase.open(context).countUnreadByKind()
+
+            override fun finish(result: Map<MessageKind, Int>) {
+                if (anchor.isAttachedToWindow) onChanged(result)
             }
 
-            override fun cancel(result: Int) {}
+            override fun cancel(result: Map<MessageKind, Int>) = Unit
         })
-        frame.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        val listener = object : View.OnAttachStateChangeListener {
             @Suppress("DEPRECATION")
             override fun onViewAttachedToWindow(view: View) {
                 val filter = IntentFilter(AprsService.MESSAGE)
@@ -151,7 +162,8 @@ internal object SectionNavigation {
             override fun onViewDetachedFromWindow(view: View) {
                 context.unregisterReceiver(receiver)
             }
-        })
-        return frame
+        }
+        anchor.addOnAttachStateChangeListener(listener)
+        if (anchor.isAttachedToWindow) listener.onViewAttachedToWindow(anchor)
     }
 }

@@ -374,7 +374,8 @@ class StationActivity : StationHelper(R.string.app_sta) {
 }
 
 class ConversationsActivity : LoadingListActivity(R.id.conversations) {
-    private val conversations by lazy { ConversationListAdapter(this) }
+    private val swipeList get() = listView as ConversationSwipeList
+    private val conversations by lazy { ConversationListAdapter(this, swipeList, ::confirmDeleteThread) }
     private var search: EditText? = null
     private var filterIndex = 0
 
@@ -389,7 +390,19 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         listAdapter = conversations
         setUpSearch(savedInstanceState?.getString("conversationSearch").orEmpty())
         val filters = listOf(R.id.message_filter_all, R.id.message_filter_direct, R.id.message_filter_groups,
-            R.id.message_filter_bulletins).map { findViewById<View>(it) }
+            R.id.message_filter_bulletins).map { findViewById<TextView>(it) }
+        val labels = filters.map { it.text }
+        SectionNavigation.observeUnreadCounts(filters.first()) { counts ->
+            for ((index, button) in filters.withIndex()) {
+                val unread = if (index == 0) counts.values.sum()
+                    else counts[MessageKind.fromId(index - 1)] ?: 0
+                val label = labels[index]
+                button.text = if (unread == 0) label else getString(R.string.msg_filter_unread, label,
+                    SectionNavigation.unreadBadgeText(this, unread))
+                button.contentDescription = if (unread == 0) null else getString(R.string.section_messages_unread,
+                    label, resources.getQuantityString(R.plurals.msg_unread_count, unread, unread))
+            }
+        }
         val manage = findViewById<View>(R.id.message_manage_groups)
         val bulletins = findViewById<android.widget.Switch>(R.id.message_receive_bulletins)
         bulletins.isChecked = prefs.getBoolean(MessageBulletins.APRS_IS_PREFERENCE, false)
@@ -399,6 +412,8 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         }
         fun select(index: Int) {
             filterIndex = index
+            swipeList.closeSwipe()
+            invalidateOptionsMenu()
             filters.forEachIndexed { position, button -> button.isSelected = position == index }
             manage.visibility = if (index == 2) View.VISIBLE else View.GONE
             bulletins.visibility = if (index == 3) View.VISIBLE else View.GONE
@@ -459,6 +474,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
             override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(text: Editable?) {
                 val filter = text?.toString().orEmpty()
+                swipeList.closeSwipe()
                 conversations.search(filter)
                 clear.visibility = if (filter.isEmpty()) View.GONE else View.VISIBLE
                 updateEmpty()
@@ -497,11 +513,70 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 
     override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
         val row = ui.cursor(info) ?: return
-        if (row.getInt(Message.COLUMN_KIND) == MessageKind.DIRECT.id) super.onCreateContextMenu(menu, view, info)
+        val call = row.getString(Message.COLUMN_CALL)
+        val kind = MessageKind.fromId(row.getInt(Message.COLUMN_KIND))
+        if (kind == MessageKind.DIRECT) {
+            super.onCreateContextMenu(menu, view, info)
+            menu.findItem(R.id.messagesclear)?.isVisible = false
+        } else menu.setHeaderTitle(call)
+        menu.add(R.string.msg_delete).setOnMenuItemClickListener {
+            confirmDeleteThread(call, kind)
+            true
+        }
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.delete_all_bulletins)?.isVisible = filterIndex == 3
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId != R.id.delete_all_bulletins) return super.onOptionsItemSelected(item)
+        confirmDeleteAllBulletins()
+        return true
+    }
+
+    private fun confirmDeleteAllBulletins() {
+        LocationReceiver2(object : LocationReceiver2.Loader<Pair<Int, Long>> {
+            override fun load(intent: Intent?) = StorageDatabase.open(this@ConversationsActivity).bulletinDeletionSnapshot()
+
+            override fun finish(result: Pair<Int, Long>) {
+                if (isFinishing || isDestroyed || filterIndex != 3) return
+                val (count, throughId) = result
+                if (count == 0) {
+                    Toast.makeText(this@ConversationsActivity, R.string.msg_no_bulletins_to_delete, Toast.LENGTH_SHORT).show()
+                    return
+                }
+                AlertDialog.Builder(this@ConversationsActivity, R.style.RoundedAlertDialogTheme)
+                    .setTitle(R.string.msg_delete_all_bulletins)
+                    .setMessage(resources.getQuantityString(R.plurals.msg_delete_all_bulletins_confirm, count, count))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.msg_delete) { _, _ ->
+                        swipeList.closeSwipe()
+                        ui.editDatabase(AprsService.MSG_PRIV_INTENT) { it.deleteBulletins(throughId) }
+                    }.show()
+            }
+
+            override fun cancel(result: Pair<Int, Long>) = Unit
+        }).startTask(null)
+    }
+
+    private fun confirmDeleteThread(call: String, kind: MessageKind) {
+        val bulletin = kind == MessageKind.BULLETIN
+        AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+            .setTitle(if (bulletin) R.string.msg_delete_bulletin_thread else R.string.msg_delete_thread)
+            .setMessage(getString(if (bulletin) R.string.msg_delete_bulletin_thread_confirm
+                else R.string.msg_delete_thread_confirm, call))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.msg_delete) { _, _ ->
+                ServiceNotifier.cancelMessage(this, call, kind)
+                ui.editDatabase(AprsService.MSG_PRIV_INTENT) { it.deleteMessages(call, kind) }
+            }.show()
     }
 
     override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
         val row = list.getItemAtPosition(position) as Cursor
+        swipeList.closeSwipe()
         ui.openMessaging(row.getString(Message.COLUMN_CALL), MessageKind.fromId(row.getInt(Message.COLUMN_KIND)))
     }
 }
@@ -735,6 +810,19 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         val cursor = ui.cursor(info) ?: return
         val incoming = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_INCOMING
         menuInflater.inflate(R.menu.context_msg, menu)
+        if (bulletinMessage) {
+            val id = cursor.getLong(0)
+            menu.add(R.string.msg_delete_bulletin).setOnMenuItemClickListener {
+                AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+                    .setTitle(R.string.msg_delete_bulletin)
+                    .setMessage(R.string.msg_delete_bulletin_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.msg_delete) { _, _ ->
+                        ui.editDatabase(AprsService.MSG_PRIV_INTENT) { it.deleteBulletin(id) }
+                    }.show()
+                true
+            }
+        }
         menu.setGroupVisible(R.id.msg_menu_out, !incoming)
         menu.findItem(R.id.abort).isVisible = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_OUT_NEW
         menu.setHeaderTitle(getString(if (incoming) R.string.msg_from else R.string.msg_to,

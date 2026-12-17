@@ -6,6 +6,7 @@
         <item quantity="other">%d packets</item>
     </plurals>
     <string name="msg_filter_all">All</string>
+    <string name="msg_filter_unread">%1$s (%2$s)</string>
     <string name="msg_type_direct">Direct</string>
     <string name="msg_type_group">Group</string>
     <string name="msg_filter_groups">Groups</string>
@@ -29,6 +30,20 @@
     <string name="msg_empty_bulletins">No bulletins received or sent yet</string>
     <string name="msg_receive_bulletins">Receive all bulletins via APRS-IS</string>
     <string name="msg_bulletin_reconnect">Reconnect APRS-IS to apply this change.</string>
+
+    <string name="msg_delete">Delete</string>
+    <string name="msg_delete_thread">Delete conversation?</string>
+    <string name="msg_delete_thread_confirm">Delete the conversation with %1$s from this device?</string>
+    <string name="msg_delete_bulletin_thread">Delete bulletin thread?</string>
+    <string name="msg_delete_bulletin_thread_confirm">Delete all bulletins in %1$s from this device?</string>
+    <string name="msg_delete_bulletin">Delete bulletin</string>
+    <string name="msg_delete_bulletin_confirm">Delete this bulletin from this device?</string>
+    <string name="msg_delete_all_bulletins">Clear Bulletins</string>
+    <string name="msg_no_bulletins_to_delete">No bulletins to delete</string>
+    <plurals name="msg_delete_all_bulletins_confirm">
+        <item quantity="one">Delete %d bulletin from this device?</item>
+        <item quantity="other">Delete %d bulletins from this device?</item>
+    </plurals>
 
     <style name="MessageFilterButton" parent="@android:style/Widget.Button">
         <item name="android:layout_width">wrap_content</item>
