@@ -55,14 +55,15 @@ object ServiceNotifier {
     @Synchronized
     private fun callId(call: String): Int = callIds.getOrPut(call) { nextCallId++ }
 
-    private fun messageNotification(context: Service, call: String, message: String): Notification {
+    private fun messageNotification(context: Service, call: String, message: String, kind: MessageKind): Notification {
         val launch = Intent().setClassName(context, "org.aprsdroid.app.MessageActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .setData(Uri.parse(call))
+            .putExtra(MessageKind.EXTRA, kind.id)
         return builder(context, MESSAGE_CHANNEL)
             .setContentTitle(call)
             .setContentText(message)
-            .setContentIntent(PendingIntent.getActivity(context, 0, launch,
+            .setContentIntent(PendingIntent.getActivity(context, kind.id, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setSmallIcon(R.drawable.icon)
             .setTicker("$call: $message")
@@ -91,15 +92,15 @@ object ServiceNotifier {
     }
 
     @JvmStatic
-    fun notifyMessage(context: Service, prefs: SharedPreferences, call: String, message: String) {
-        val notification = messageNotification(context, call, message)
+    fun notifyMessage(context: Service, prefs: SharedPreferences, call: String, message: String, kind: MessageKind) {
+        val notification = messageNotification(context, call, message, kind)
         applyPreferences(notification, context, prefs, true, "")
-        notifications(context).notify(callId(call), notification)
+        notifications(context).notify(callId("${kind.id}/$call"), notification)
     }
 
     @JvmStatic
-    fun cancelMessage(context: Context, call: String) {
-        notifications(context).cancel(callId(call))
+    fun cancelMessage(context: Context, call: String, kind: MessageKind) {
+        notifications(context).cancel(callId("${kind.id}/$call"))
     }
 
     @JvmStatic

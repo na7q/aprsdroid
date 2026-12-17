@@ -21,6 +21,15 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="8dp">
+            <Button android:id="@+id/message_type_direct" style="@style/MessageFilterButton"
+                android:text="@string/msg_type_direct" />
+            <Button android:id="@+id/message_type_group" style="@style/MessageFilterButton"
+                android:text="@string/msg_type_group" />
+            <Button android:id="@+id/message_type_bulletin" style="@style/MessageFilterButton"
+                android:text="@string/msg_type_bulletin" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingStart="16dp" android:paddingEnd="12dp"
             android:paddingTop="8dp" android:paddingBottom="8dp">
@@ -38,6 +47,19 @@
                 android:inputType="textCapCharacters|textNoSuggestions"
                 android:digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-" />
         </LinearLayout>
+        <TextView android:id="@+id/message_group_help"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp" android:textColor="#B4BECF"
+            android:text="@string/msg_group_send_help" android:visibility="gone" />
+        <TextView android:id="@+id/message_bulletin_help"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp" android:textColor="#B4BECF"
+            android:text="@string/msg_bulletin_send_help" android:visibility="gone" />
+        <Button android:id="@+id/message_pick_group" style="@style/MessageFilterButton"
+            android:layout_marginStart="16dp" android:layout_marginBottom="8dp"
+            android:text="@string/msg_pick_group" android:visibility="gone" />
         <View android:layout_width="match_parent" android:layout_height="1dp"
             android:background="#28292D" />
     </LinearLayout>

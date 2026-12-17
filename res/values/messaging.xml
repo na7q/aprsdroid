@@ -5,4 +5,41 @@
         <item quantity="one">%d packet</item>
         <item quantity="other">%d packets</item>
     </plurals>
+    <string name="msg_filter_all">All</string>
+    <string name="msg_type_direct">Direct</string>
+    <string name="msg_type_group">Group</string>
+    <string name="msg_filter_groups">Groups</string>
+    <string name="msg_group_name">Group name</string>
+    <string name="msg_group_title">%1$s · Group</string>
+    <string name="msg_group_preview">%1$s: %2$s</string>
+    <string name="msg_pick_group">Choose group</string>
+    <string name="msg_follow_groups">Follow groups</string>
+    <string name="msg_follow_groups_hint">CLUB, LOCAL</string>
+    <string name="msg_follow_groups_help">Enter group names separated by commas. Reconnect APRS-IS to receive messages for newly followed groups.</string>
+    <string name="msg_group_send_help">Send to a named APRS group and follow it for replies. Group messages have no delivery receipt.</string>
+    <string name="msg_group_invalid">Use up to 9 letters, digits, or hyphens. Names starting with BLN are reserved for bulletins.</string>
+    <string name="msg_empty_groups">No group conversations yet</string>
+
+    <string name="msg_type_bulletin">Bulletin</string>
+    <string name="msg_filter_bulletins">Bulletins</string>
+    <string name="msg_bulletin_title">%1$s · Bulletin</string>
+    <string name="msg_bulletin_address">BLN0</string>
+    <string name="msg_bulletin_send_help">Leave To blank to use BLN0, or enter BLN0–BLN9 with an optional group name. Each bulletin is one APRS packet.</string>
+    <string name="msg_bulletin_invalid">Enter BLN0–BLN9 with up to five optional letters or digits after the number.</string>
+    <string name="msg_empty_bulletins">No bulletins received or sent yet</string>
+    <string name="msg_receive_bulletins">Receive all bulletins via APRS-IS</string>
+    <string name="msg_bulletin_reconnect">Reconnect APRS-IS to apply this change.</string>
+
+    <style name="MessageFilterButton" parent="@android:style/Widget.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:background">@drawable/message_filter_background</item>
+        <item name="android:textColor">#D3E4F8</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 </resources>

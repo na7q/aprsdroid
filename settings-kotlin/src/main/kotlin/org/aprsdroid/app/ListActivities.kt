@@ -376,15 +376,76 @@ class StationActivity : StationHelper(R.string.app_sta) {
 class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     private val conversations by lazy { ConversationListAdapter(this) }
     private var search: EditText? = null
+    private var filterIndex = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SectionNavigation.setContent(this, R.layout.conversations, R.id.conversations, ui)
         registerForContextMenu(listView)
-        findViewById<View>(R.id.new_conversation).setOnClickListener { ui.openNewMessage() }
+        findViewById<View>(R.id.new_conversation).setOnClickListener {
+            ui.openNewMessage(MessageKind.fromId(filterIndex - 1))
+        }
         onStartLoading()
         listAdapter = conversations
         setUpSearch(savedInstanceState?.getString("conversationSearch").orEmpty())
+        val filters = listOf(R.id.message_filter_all, R.id.message_filter_direct, R.id.message_filter_groups,
+            R.id.message_filter_bulletins).map { findViewById<View>(it) }
+        val manage = findViewById<View>(R.id.message_manage_groups)
+        val bulletins = findViewById<android.widget.Switch>(R.id.message_receive_bulletins)
+        bulletins.isChecked = prefs.getBoolean(MessageBulletins.APRS_IS_PREFERENCE, false)
+        bulletins.setOnCheckedChangeListener { _, checked ->
+            prefs.prefs.edit().putBoolean(MessageBulletins.APRS_IS_PREFERENCE, checked).apply()
+            if (AprsService.running) Toast.makeText(this, R.string.msg_bulletin_reconnect, Toast.LENGTH_SHORT).show()
+        }
+        fun select(index: Int) {
+            filterIndex = index
+            filters.forEachIndexed { position, button -> button.isSelected = position == index }
+            manage.visibility = if (index == 2) View.VISIBLE else View.GONE
+            bulletins.visibility = if (index == 3) View.VISIBLE else View.GONE
+            conversations.filterKind(if (index == 0) null else MessageKind.fromId(index - 1))
+            updateEmpty()
+        }
+        for ((index, button) in filters.withIndex()) button.setOnClickListener { select(index) }
+        manage.setOnClickListener { editFollowedGroups() }
+        select(savedInstanceState?.getInt("conversationFilter") ?: 0)
+    }
+
+    private fun updateEmpty() {
+        findViewById<TextView>(android.R.id.empty).setText(when {
+            search?.text?.isNotBlank() == true -> R.string.msg_search_empty
+            filterIndex == 2 -> R.string.msg_empty_groups
+            filterIndex == 3 -> R.string.msg_empty_bulletins
+            else -> R.string.msg_empty_list
+        })
+    }
+
+    private fun editFollowedGroups() {
+        val editor = EditText(this).apply {
+            setSingleLine()
+            filters = arrayOf(InputFilter.AllCaps())
+            setHint(R.string.msg_follow_groups_hint)
+            setText(MessageGroups.followed(prefs).sorted().joinToString(", "))
+            setSelection(text.length)
+        }
+        val form = android.widget.FrameLayout(this).apply {
+            val inset = (24 * resources.displayMetrics.density).toInt()
+            setPadding(inset, 0, inset, 0)
+            addView(editor)
+        }
+        val dialog = AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+            .setTitle(R.string.msg_follow_groups)
+            .setMessage(R.string.msg_follow_groups_help)
+            .setView(form)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val groups = editor.text.split(',').map(MessageGroups::normalize).filter(String::isNotEmpty).toSet()
+            if (groups.all(MessageGroups::isValid)) {
+                MessageGroups.save(prefs, groups)
+                dialog.dismiss()
+            } else editor.error = getString(R.string.msg_group_invalid)
+        }
     }
 
     private fun setUpSearch(query: String) {
@@ -400,8 +461,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
                 val filter = text?.toString().orEmpty()
                 conversations.search(filter)
                 clear.visibility = if (filter.isEmpty()) View.GONE else View.VISIBLE
-                findViewById<TextView>(android.R.id.empty).setText(
-                    if (filter.isBlank()) R.string.msg_empty_list else R.string.msg_search_empty)
+                updateEmpty()
             }
         })
         input.setOnEditorActionListener { _, action, _ ->
@@ -419,6 +479,7 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
+        state.putInt("conversationFilter", filterIndex)
         search?.text?.toString()?.takeIf { it.isNotEmpty() }?.let {
             state.putString("conversationSearch", it)
         }
@@ -434,15 +495,24 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         super.onDestroy()
     }
 
+    override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
+        val row = ui.cursor(info) ?: return
+        if (row.getInt(Message.COLUMN_KIND) == MessageKind.DIRECT.id) super.onCreateContextMenu(menu, view, info)
+    }
+
     override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
-        ui.openMessaging((list.getItemAtPosition(position) as Cursor).getString(Message.COLUMN_CALL))
+        val row = list.getItemAtPosition(position) as Cursor
+        ui.openMessaging(row.getString(Message.COLUMN_CALL), MessageKind.fromId(row.getInt(Message.COLUMN_KIND)))
     }
 }
 
 @Suppress("DEPRECATION")
 class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val database by lazy { StorageDatabase.open(this) }
-    private val messages by lazy { MessageListAdapter(this, prefs, targetCall) }
+    private val messages by lazy { MessageListAdapter(this, prefs, targetCall, messageKind) }
+    private var messageKind = MessageKind.DIRECT
+    private val groupMessage get() = messageKind == MessageKind.GROUP
+    private val bulletinMessage get() = messageKind == MessageKind.BULLETIN
     private val input by lazy {
         findViewById<EditText>(R.id.msginput).apply {
             // Allow visual wrapping while retaining the single-line input type and IME Send action.
@@ -459,12 +529,25 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        messageKind = MessageKind.fromId(savedInstanceState?.getInt(MessageKind.EXTRA)
+            ?: intent.getIntExtra(MessageKind.EXTRA,
+                if (intent.getBooleanExtra(MessageGroups.EXTRA_GROUP, false)) MessageKind.GROUP.id
+                else MessageKind.DIRECT.id))
         if (composing) {
             setContentView(R.layout.message_act)
             actionBar?.setDisplayShowHomeEnabled(false)
             findViewById<View>(R.id.message_recipient_row).visibility = View.VISIBLE
             recipient.filters = arrayOf(InputFilter.AllCaps(), *recipient.filters)
             recipient.addTextChangedListener(this)
+            findViewById<View>(R.id.message_type_direct).setOnClickListener { selectType(MessageKind.DIRECT) }
+            findViewById<View>(R.id.message_type_group).setOnClickListener { selectType(MessageKind.GROUP) }
+            findViewById<View>(R.id.message_type_bulletin).setOnClickListener { selectType(MessageKind.BULLETIN) }
+            val groups = MessageGroups.followed(prefs).sorted()
+            findViewById<View>(R.id.message_pick_group).setOnClickListener {
+                AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme).setTitle(R.string.msg_follow_groups)
+                    .setItems(groups.toTypedArray()) { _, index -> recipient.setText(groups[index]) }.show()
+            }
+            selectType(messageKind)
             recipient.setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_NEXT) {
                     input.requestFocus()
@@ -479,8 +562,20 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             setDetailContent(R.layout.message_act, R.id.conversations)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             findViewById<View>(R.id.message_contact_header).visibility = View.VISIBLE
-            findViewById<TextView>(R.id.message_contact_callsign).text = targetCall
-            avatar.setOnClickListener { showContactPhotoOptions() }
+            findViewById<TextView>(R.id.message_contact_callsign).text =
+                when (messageKind) {
+                    MessageKind.DIRECT -> targetCall
+                    MessageKind.GROUP -> getString(R.string.msg_group_title, targetCall)
+                    MessageKind.BULLETIN -> getString(R.string.msg_bulletin_title, targetCall)
+                }
+            if (messageKind != MessageKind.DIRECT) {
+                avatar.setImageResource(if (bulletinMessage) R.drawable.message_bulletin_icon
+                    else R.drawable.message_group_icon)
+                avatar.setBackgroundResource(R.drawable.new_chat_button_background)
+                avatar.contentDescription = getString(if (bulletinMessage) R.string.msg_type_bulletin
+                    else R.string.msg_type_group)
+                if (bulletinMessage) findViewById<View>(R.id.buttonlayout).visibility = View.GONE
+            } else avatar.setOnClickListener { showContactPhotoOptions() }
             listView.setOnCreateContextMenuListener(this)
             onStartLoading()
             listAdapter = messages
@@ -500,7 +595,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             } else false
         }
         send.setOnClickListener { sendMessage(input.text.toString()) }
-        if (!composing && savedInstanceState == null) intent.getStringExtra("message")?.let { sendMessage(it) }
+        if (!composing && savedInstanceState == null) intent.getStringExtra("message")?.takeUnless { bulletinMessage }?.let { sendMessage(it) }
     }
 
     override fun onResume() {
@@ -509,8 +604,8 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             setTitle(R.string.msg_new_conversation)
         } else {
             setThreadTitle()
-            MessageAvatars.bind(avatar, targetCall)
-            ServiceNotifier.cancelMessage(this, targetCall)
+            if (messageKind == MessageKind.DIRECT) MessageAvatars.bind(avatar, targetCall)
+            ServiceNotifier.cancelMessage(this, targetCall, messageKind)
             messages.setThreadVisible(true)
         }
     }
@@ -518,6 +613,29 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
         if (composing) setTitle(R.string.msg_new_conversation) else setThreadTitle()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putInt(MessageKind.EXTRA, messageKind.id)
+    }
+
+    private fun selectType(kind: MessageKind) {
+        messageKind = kind
+        findViewById<View>(R.id.message_type_direct).isSelected = kind == MessageKind.DIRECT
+        findViewById<View>(R.id.message_type_group).isSelected = groupMessage
+        findViewById<View>(R.id.message_type_bulletin).isSelected = bulletinMessage
+        findViewById<View>(R.id.message_group_help).visibility = if (groupMessage) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.message_bulletin_help).visibility = if (bulletinMessage) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.message_pick_group).visibility =
+            if (groupMessage && MessageGroups.followed(prefs).isNotEmpty()) View.VISIBLE else View.GONE
+        recipient.setHint(when (kind) {
+            MessageKind.DIRECT -> R.string.p_callsign
+            MessageKind.GROUP -> R.string.msg_group_name
+            MessageKind.BULLETIN -> R.string.msg_bulletin_address
+        })
+        recipient.error = null
+        afterTextChanged(input.text)
     }
 
     private fun setThreadTitle() {
@@ -592,8 +710,25 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         !composing && super.onCreateOptionsMenu(menu)
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(R.id.message)?.isVisible = false
+        if (messageKind != MessageKind.DIRECT) {
+            menu.setGroupVisible(R.id.menu_context_call, false)
+            menu.findItem(R.id.messagesclear)?.isVisible = true
+        } else menu.findItem(R.id.message)?.isVisible = false
         return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (messageKind != MessageKind.DIRECT && item.itemId == R.id.messagesclear) {
+            AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+                .setTitle(R.string.app_messages_clear)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    database.deleteMessages(targetCall, messageKind)
+                    sendBroadcast(AprsService.MSG_PRIV_INTENT)
+                }.show()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 
     override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
@@ -603,7 +738,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         menu.setGroupVisible(R.id.msg_menu_out, !incoming)
         menu.findItem(R.id.abort).isVisible = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_OUT_NEW
         menu.setHeaderTitle(getString(if (incoming) R.string.msg_from else R.string.msg_to,
-            cursor.getString(Message.COLUMN_CALL)))
+            cursor.getString(if (incoming && messageKind != MessageKind.DIRECT) Message.COLUMN_SENDER else Message.COLUMN_CALL)))
     }
 
     override fun onContextItemSelected(item: MenuItem): Boolean {
@@ -632,30 +767,54 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     private fun sendMessage(text: String) {
         if (text.isEmpty()) return
-        val destination = if (composing) recipient.text.toString() else targetCall
+        val destination = when {
+            !composing -> targetCall
+            bulletinMessage -> MessageGroups.normalize(recipient.text.toString())
+                .ifEmpty { MessageBulletins.DEFAULT_ADDRESS }
+            groupMessage -> MessageGroups.normalize(recipient.text.toString())
+            else -> recipient.text.toString()
+        }
         if (destination.isEmpty()) {
             recipient.requestFocus()
             return
         }
-        val parts = MessagePacketParts.split(text, packetLimit)
-        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false))
+        if (groupMessage && !MessageGroups.isValid(destination)) {
+            recipient.error = getString(R.string.msg_group_invalid)
+            return
+        }
+        if (bulletinMessage && !MessageBulletins.isNumbered(destination)) {
+            recipient.error = getString(R.string.msg_bulletin_invalid)
+            return
+        }
+        val parts = if (bulletinMessage) {
+            if (text.toByteArray(Charsets.UTF_8).size > packetLimit) return
+            listOf(text)
+        } else MessagePacketParts.split(text, packetLimit)
+        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false), messageKind)
+        if (groupMessage && composing) {
+            MessageGroups.save(prefs, MessageGroups.followed(prefs) + destination)
+        }
         input.text.clear()
         ui.sendMessageBroadcast(destination, text)
         sendBroadcast(AprsService.MSG_PRIV_INTENT)
         if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
         if (composing) {
-            ui.openMessaging(destination)
+            ui.openMessaging(destination, messageKind)
             finish()
         }
     }
 
     override fun afterTextChanged(text: Editable?) {
-        send.isEnabled = input.text.isNotEmpty() && (!composing || recipient.text.isNotEmpty())
-        send.alpha = if (send.isEnabled) 1f else 0.38f
         val draft = input.text.toString()
-        val parts = MessagePacketParts.split(draft, packetLimit).size
+        val bytes = draft.toByteArray(Charsets.UTF_8).size
+        val overLimit = bulletinMessage && bytes > packetLimit
+        send.isEnabled = draft.isNotEmpty() && !overLimit &&
+            (!composing || bulletinMessage || recipient.text.isNotEmpty())
+        send.alpha = if (send.isEnabled) 1f else 0.38f
+        count.setTextColor(if (overLimit) 0xFFFF9999.toInt() else 0xFFB4BECF.toInt())
+        val parts = if (bulletinMessage) 1 else MessagePacketParts.split(draft, packetLimit).size
         count.text = if (parts == 1) {
-            getString(R.string.msg_character_count, draft.toByteArray(Charsets.UTF_8).size, packetLimit)
+            getString(R.string.msg_character_count, bytes, packetLimit)
         } else {
             resources.getQuantityString(R.plurals.msg_packet_count, parts, parts)
         }

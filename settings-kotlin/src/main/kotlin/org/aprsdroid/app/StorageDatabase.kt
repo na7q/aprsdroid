@@ -135,6 +135,8 @@ class StorageDatabase(context: Context) :
         const val MSGID = "msgid"        // message id (up to 5 alphanumeric symbols)
         const val TYPE = "type"        // incoming / out-new / out-acked
         const val TEXT = "text"        // message text
+        const val KIND = "is_group" // Direct and Group already use values 0 and 1 in v6.
+        const val SENDER = "sender"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -144,7 +146,7 @@ class StorageDatabase(context: Context) :
             .format(TABLE, _ID, TS, RETRYCNT,
                 CALL, MSGID,
                 TYPE, TEXT)
-        val COLUMNS = arrayOf(_ID, TS, TSS_COL, RETRYCNT, CALL, MSGID, TYPE, TEXT)
+        val COLUMNS = arrayOf(_ID, TS, TSS_COL, RETRYCNT, CALL, MSGID, TYPE, TEXT, KIND, SENDER)
         const val COLUMN_TS        = 1
         const val COLUMN_TTS        = 2
         const val COLUMN_RETRYCNT    = 3
@@ -152,6 +154,8 @@ class StorageDatabase(context: Context) :
         const val COLUMN_MSGID    = 5
         const val COLUMN_TYPE        = 6
         const val COLUMN_TEXT        = 7
+        const val COLUMN_KIND = 8
+        const val COLUMN_SENDER = 9
 
 
         const val TYPE_INCOMING    = 1
@@ -173,6 +177,7 @@ class StorageDatabase(context: Context) :
         db.execSQL(Message.TABLE_CREATE)
         createVersionFourIndexes(db)
         addMessageUnreadColumn(db)
+        addMessageGroupColumns(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -185,6 +190,12 @@ class StorageDatabase(context: Context) :
         }
         if (from < 4 && to >= 4) createVersionFourIndexes(db)
         if (from < 5 && to >= 5) addMessageUnreadColumn(db)
+        if (from < 6 && to >= 6) addMessageGroupColumns(db)
+    }
+
+    private fun addMessageGroupColumns(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN is_group INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE messages ADD COLUMN sender TEXT")
     }
 
     private fun addMessageUnreadColumn(db: SQLiteDatabase) {
@@ -241,10 +252,20 @@ class StorageDatabase(context: Context) :
         db.replaceOrThrow(Station.TABLE, Station.CALL, values)
     }
 
-    fun isMessageDuplicate(call: String, msgid: String?, text: String, currentTs: Long): Boolean {
-        var selection = "type = 1 AND call = ? AND msgid = ? AND text = ?"
-        var args = arrayOf(call, msgid, text)
-        if (prefs.getBoolean("p.msgdupetoggle", false)) {
+    private fun isMessageDuplicate(call: String, source: String, message: MessagePacket,
+                                   currentTs: Long, kind: MessageKind): Boolean {
+        if (kind == MessageKind.BULLETIN) {
+            return readableDatabase.query(Message.TABLE, arrayOf(Message.TEXT),
+                "type = 1 AND call = ? AND is_group = ? AND sender = ?",
+                arrayOf(call, kind.id.toString(), source), null, null, "_id DESC", "1")
+                .use { it.moveToFirst() && it.getString(0) == message.messageBody }
+        }
+        var selection = "type = 1 AND call = ? AND is_group = ? AND COALESCE(msgid, '') = ? AND text = ?"
+        var args = arrayOf(call, kind.id.toString(), message.messageNumber.orEmpty(), message.messageBody)
+        if (kind == MessageKind.GROUP) {
+            selection += " AND sender = ? AND ts >= ?"
+            args += arrayOf(source, (currentTs - 30_000L).toString())
+        } else if (prefs.getBoolean("p.msgdupetoggle", false)) {
             val duration = runCatching { prefs.getString("p.msgdupetime", null)?.trim()?.toInt() }
                 .getOrNull() ?: 30
             if (duration == 0) return false
@@ -255,15 +276,20 @@ class StorageDatabase(context: Context) :
             null, null, null, null).use { it.moveToFirst() }
     }
 
-    fun addMessage(ts: Long, sourceCall: String, message: MessagePacket): Boolean {
-        if (isMessageDuplicate(sourceCall, message.messageNumber, message.messageBody, ts)) {
+    fun addMessage(ts: Long, sourceCall: String, message: MessagePacket,
+                   kind: MessageKind, call: String): Boolean {
+        if (isMessageDuplicate(call, sourceCall, message, ts, kind)) {
             Log.i(TAG, "received duplicate message from $sourceCall: $message")
             return false
         }
         addMessage(ContentValues().apply {
             put(Message.TS, ts)
             put(Message.RETRYCNT, 0)
-            put(Message.CALL, sourceCall)
+            put(Message.CALL, call)
+            if (kind != MessageKind.DIRECT) {
+                put(Message.KIND, kind.id)
+                put(Message.SENDER, sourceCall)
+            }
             put(Message.MSGID, message.messageNumber)
             put(Message.TYPE, Message.TYPE_INCOMING)
             put(Message.UNREAD, 1)
@@ -371,23 +397,24 @@ class StorageDatabase(context: Context) :
             arrayOf(pattern, pattern), limit)
     }
 
-    fun getMessages(call: String): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ?", arrayOf(call),
+    fun getMessages(call: String, kind: MessageKind): Cursor =
+        readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ? AND is_group = ?",
+            arrayOf(call, kind.id.toString()),
             null, null, "_id ASC", null)
 
     fun countUnreadMessages(): Int = android.database.DatabaseUtils.queryNumEntries(
         readableDatabase, Message.TABLE, "${Message.UNREAD} = 1"
     ).toInt()
 
-    fun markMessagesRead(call: String, throughId: Long): Int =
+    fun markMessagesRead(call: String, throughId: Long, kind: MessageKind): Int =
         writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.UNREAD, 0) },
-            "call = ? AND _id <= ? AND unread = 1", arrayOf(call, throughId.toString()))
+            "call = ? AND _id <= ? AND unread = 1 AND is_group = ?", arrayOf(call, throughId.toString(), kind.id.toString()))
 
     fun getPendingMessages(retries: Int): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS, "type = 2 and retrycnt <= ?",
             arrayOf(retries.toString()), null, null, "_id ASC", null)
 
-    fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean) {
+    fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind) {
         val db = writableDatabase
         val timestamp = System.currentTimeMillis()
         db.beginTransaction()
@@ -397,7 +424,8 @@ class StorageDatabase(context: Context) :
                     put(Message.TS, timestamp)
                     put(Message.RETRYCNT, 0)
                     put(Message.CALL, call)
-                    if (assignIds) put(Message.MSGID, createMsgId(call))
+                    put(Message.KIND, kind.id)
+                    if (assignIds && kind == MessageKind.DIRECT) put(Message.MSGID, createMsgId(call))
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
                     put(Message.TEXT, part)
                 })
@@ -419,34 +447,37 @@ class StorageDatabase(context: Context) :
 
     fun updateMessageAcked(call: String, msgid: String, type: Int): Int =
         writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.TYPE, type) },
-            "type = 2 AND call = ? AND msgid = ?", arrayOf(call, msgid))
+            "type = 2 AND is_group = 0 AND call = ? AND msgid = ?", arrayOf(call, msgid))
 
     fun createMsgId(call: String): Int =
         readableDatabase.query(Message.TABLE, arrayOf("MAX(CAST(msgid AS INTEGER))"),
             "call = ? AND type != ?", arrayOf(call, Message.TYPE_INCOMING.toString()),
             null, null, null, null).use { if (it.moveToFirst()) it.getInt(0) + 1 else 0 }
 
-    fun deleteMessages(call: String) {
-        writableDatabase.execSQL("DELETE FROM messages WHERE call = ?", arrayOf(call))
+    fun deleteMessages(call: String, kind: MessageKind = MessageKind.DIRECT) {
+        writableDatabase.delete(Message.TABLE, "call = ? AND is_group = ?", arrayOf(call, kind.id.toString()))
     }
 
     fun deleteAllMessages() {
         writableDatabase.execSQL("DELETE FROM messages")
     }
 
-    fun getConversations(query: String = ""): Cursor {
-        val latest = "_id IN (SELECT MAX(_id) FROM messages GROUP BY call)"
-        val matchingCalls = "call IN (SELECT call FROM messages WHERE call LIKE ? ESCAPE '!' OR text LIKE ? ESCAPE '!')"
+    fun getConversations(query: String, kind: MessageKind?): Cursor {
+        val selection = mutableListOf("_id IN (SELECT MAX(_id) FROM messages GROUP BY call, is_group)")
+        if (kind != null) selection += "is_group = ${kind.id}"
+        if (query.isNotEmpty()) selection += """EXISTS (SELECT 1 FROM messages AS match
+            WHERE match.call = messages.call AND match.is_group = messages.is_group
+            AND (match.call LIKE ? ESCAPE '!' OR match.text LIKE ? ESCAPE '!' OR match.sender LIKE ? ESCAPE '!'))"""
         val pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         return readableDatabase.query(Message.TABLE, Message.COLUMNS +
-            "(SELECT COUNT(*) FROM messages AS pending WHERE pending.call = messages.call AND pending.unread = 1) AS ${Message.UNREAD_COUNT}",
-            if (query.isEmpty()) latest else "$latest AND $matchingCalls",
-            if (query.isEmpty()) null else arrayOf(pattern, pattern), null, null, "_id DESC")
+            "(SELECT COUNT(*) FROM messages AS pending WHERE pending.call = messages.call AND pending.is_group = messages.is_group AND pending.unread = 1) AS ${Message.UNREAD_COUNT}",
+            selection.joinToString(" AND "),
+            if (query.isEmpty()) null else arrayOf(pattern, pattern, pattern), null, null, "_id DESC")
     }
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"
         private const val TABLE_INDEX = "CREATE INDEX idx_%1\$s_%2\$s ON %1\$s (%2\$s)"

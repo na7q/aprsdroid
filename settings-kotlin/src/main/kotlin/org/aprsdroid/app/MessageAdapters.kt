@@ -51,6 +51,7 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
     arrayOf(Message.CALL, Message.TEXT), intArrayOf(R.id.call, R.id.message)) {
 
     @Volatile private var query = ""
+    @Volatile private var kindFilter: MessageKind? = null
 
     init {
         startLoading()
@@ -63,7 +64,13 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
         reload()
     }
 
-    override fun load(intent: Intent?): Cursor = database.getConversations(query).apply { count }
+    fun filterKind(kind: MessageKind?) {
+        if (kind == kindFilter) return
+        kindFilter = kind
+        reload()
+    }
+
+    override fun load(intent: Intent?): Cursor = database.getConversations(query, kindFilter).apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
         val resources = context.resources
@@ -76,7 +83,28 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
         val timestamp = cursor.getLong(Message.COLUMN_TS)
         (view.findViewById(R.id.ts) as TextView).text = DateUtils.getRelativeTimeSpanString(context, timestamp)
         super.bindView(view, context, cursor)
-        MessageAvatars.bind(view.findViewById(R.id.conversation_avatar), cursor.getString(Message.COLUMN_CALL))
+        val avatar = view.findViewById<android.widget.ImageView>(R.id.conversation_avatar)
+        val call = cursor.getString(Message.COLUMN_CALL)
+        val kind = MessageKind.fromId(cursor.getInt(Message.COLUMN_KIND))
+        if (kind != MessageKind.DIRECT) {
+            avatar.backgroundTintList = null
+            avatar.scaleType = android.widget.ImageView.ScaleType.CENTER
+            avatar.setImageResource(if (kind == MessageKind.BULLETIN) R.drawable.message_bulletin_icon
+                else R.drawable.message_group_icon)
+            avatar.setBackgroundResource(R.drawable.new_chat_button_background)
+            view.findViewById<TextView>(R.id.call).text = context.getString(
+                if (kind == MessageKind.BULLETIN) R.string.msg_bulletin_title else R.string.msg_group_title, call
+            )
+            val sender = cursor.getString(Message.COLUMN_SENDER)
+            if (sender != null) {
+                view.findViewById<TextView>(R.id.message).text = context.getString(
+                    R.string.msg_group_preview, sender, cursor.getString(Message.COLUMN_TEXT)
+                )
+            }
+        } else {
+            avatar.setBackgroundResource(R.drawable.message_avatar_background)
+            MessageAvatars.bind(avatar, call)
+        }
         val unread = cursor.getInt(cursor.getColumnIndexOrThrow(Message.UNREAD_COUNT))
         val weight = if (unread > 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         view.findViewById<TextView>(R.id.call).typeface = weight
@@ -91,7 +119,7 @@ class ConversationListAdapter(context: Context) : MessageCursorAdapter(context, 
 }
 
 class MessageListAdapter(private val context: Context, private val prefs: PrefsWrapper,
-                         private val targetCall: String) :
+                         private val targetCall: String, private val kind: MessageKind) :
     MessageCursorAdapter(context, R.layout.message_bubble, arrayOf(Message.TEXT),
         intArrayOf(R.id.listmessage)) {
 
@@ -119,12 +147,12 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         if (!loaded.moveToLast()) return
         val throughId = loaded.getLong(0)
         loaded.moveToPosition(previousPosition)
-        if (database.markMessagesRead(targetCall, throughId) > 0) {
+        if (database.markMessagesRead(targetCall, throughId, kind) > 0) {
             context.sendBroadcast(AprsService.MSG_PRIV_INTENT)
         }
     }
 
-    override fun load(intent: Intent?): Cursor = database.getMessages(targetCall).apply { count }
+    override fun load(intent: Intent?): Cursor = database.getMessages(targetCall, kind).apply { count }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
         val type = cursor.getInt(Message.COLUMN_TYPE)
@@ -142,6 +170,11 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
             .setBackgroundResource(if (incoming) R.drawable.message_incoming else R.drawable.message_outgoing)
 
         super.bindView(view, context, cursor)
+        val sender = cursor.getString(Message.COLUMN_SENDER)
+        view.findViewById<TextView>(R.id.message_sender).apply {
+            text = sender
+            visibility = if (sender == null) View.GONE else View.VISIBLE
+        }
         val timestamp = cursor.getLong(Message.COLUMN_TS)
         val timeFormat = DateUtils.FORMAT_SHOW_TIME or
             (if (DateUtils.isToday(timestamp)) 0 else DateUtils.FORMAT_SHOW_DATE)

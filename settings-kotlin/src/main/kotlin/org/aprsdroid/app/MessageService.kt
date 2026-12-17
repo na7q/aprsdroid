@@ -24,9 +24,13 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         override fun onReceive(context: Context, intent: Intent) = sendPendingMessages()
     }
 
-    private fun notifyMessage(timestamp: Long, source: String, message: MessagePacket) {
-        if (database.addMessage(timestamp, source, message)) {
-            ServiceNotifier.notifyMessage(host.service, prefs.prefs, source, message.messageBody)
+    private fun notifyMessage(timestamp: Long, source: String, message: MessagePacket,
+                              kind: MessageKind = MessageKind.DIRECT, call: String = source) {
+        val stored = database.addMessage(timestamp, source, message, kind, call)
+        if (kind == MessageKind.BULLETIN && !stored) return
+        if (stored && kind != MessageKind.BULLETIN) {
+            ServiceNotifier.notifyMessage(host.service, prefs.prefs, call,
+                if (kind == MessageKind.DIRECT) message.messageBody else "$source: ${message.messageBody}", kind)
         }
         host.service.sendBroadcast(Intent(MESSAGE_ACTION)
             .putExtra("source", source)
@@ -43,10 +47,21 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         val source = packet.sourceCall
         val target = message.targetCallsign
         val id = message.messageNumber
+        val address = MessageGroups.normalize(target)
+        if (MessageBulletins.isBulletin(address)) {
+            if (!source.equals(myCall, ignoreCase = true)) {
+                notifyMessage(timestamp, source, MessageGroups.incomingText(message), MessageKind.BULLETIN, address)
+            }
+            return
+        }
         if (!target.equals(myCall, ignoreCase = true)) {
             if (target.substringBefore('-').equals(prefs.getCallsign(), ignoreCase = true) &&
                 !message.isAck && !message.isRej && !source.equals(myCall, ignoreCase = true)) {
                 notifyMessage(timestamp, source, message)
+            } else if (!source.equals(myCall, ignoreCase = true)) {
+                if (address in MessageGroups.followed(prefs)) {
+                    notifyMessage(timestamp, source, MessageGroups.incomingText(message), MessageKind.GROUP, address)
+                }
             }
             return
         }

@@ -117,8 +117,10 @@ class PrefsWrapper(private val context: Context) {
         } catch (error: IllegalArgumentException) {
             ""
         }
-        return if (distance == 0) " filter $filter $lastLocation" else
-            " filter m/$distance $filter $lastLocation"
+        val bulletinFilter = if (getBoolean(MessageBulletins.APRS_IS_PREFERENCE, false)) " g/BLN*" else ""
+        val groups = MessageGroups.filter(this) + bulletinFilter
+        return if (distance == 0) " filter $filter $lastLocation$groups" else
+            " filter m/$distance $filter $lastLocation$groups"
     }
 
     fun getProto() = getString("proto", ConnectionTypes.DEFAULT_PROTOCOL)
