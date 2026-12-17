@@ -99,6 +99,7 @@ class MapLibreAct : MapScreen() {
         mapView.getMapAsync { ready ->
             if (isFinishing) return@getMapAsync
             map = ready
+            ready.uiSettings.isCompassEnabled = isCoordinateChooser
             loadMapViewPosition()
             updateCameraReadouts()
             if (targetcall.isNotEmpty()) startFollowStation(targetcall)
@@ -190,7 +191,6 @@ class MapLibreAct : MapScreen() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         val created = super.onCreateOptionsMenu(menu)
         if (!isCoordinateChooser) {
-            menu.findItem(R.id.age).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             menu.findItem(R.id.map_downloads).isVisible = true
             menu.findItem(R.id.overlays).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
@@ -638,6 +638,14 @@ class MapLibreAct : MapScreen() {
                 zoomLevel.visibility = View.VISIBLE
             }
         }
+    }
+
+    override fun resetNorth() {
+        map?.let(MapLibreGeometry::resetNorth)
+    }
+
+    override fun centerMap(lat: Double, lon: Double) {
+        map?.let { MapLibreGeometry.move(it, lat, lon, null) }
     }
 
     override fun changeZoom(delta: Int) {

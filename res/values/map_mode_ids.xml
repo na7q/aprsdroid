@@ -1,0 +1,7 @@
+<resources>
+    <item type="id" name="normal" />
+    <item type="id" name="satellite" />
+    <item type="id" name="openstreetmap" />
+    <item type="id" name="maplibre" />
+    <item type="id" name="objects" />
+</resources>

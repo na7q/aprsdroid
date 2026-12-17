@@ -34,12 +34,12 @@
 
     <style name="MapViewTheme"
            parent="@android:style/Theme.Holo">
-	<item name="android:windowActionBarOverlay">true</item>
+	<item name="android:windowActionBarOverlay">false</item>
 	<item name="android:actionBarStyle">@style/Map.ActionBar</item>
     </style>
 
     <style name="Map.ActionBar" parent="@android:style/Widget.Holo.ActionBar.Solid">
-	<item name="android:background">#a0000000</item>
+	<item name="android:background">@drawable/section_header_background</item>
 	<item name="android:titleTextStyle">@style/SectionHeaderTitle</item>
     </style>
 </resources>

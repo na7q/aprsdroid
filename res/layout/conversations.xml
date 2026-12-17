@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@android:color/black"
+    android:orientation="vertical"
+    android:focusableInTouchMode="true">
+    <include layout="@layout/message_toolbar_search"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginStart="6dp" android:layout_marginEnd="8dp"
+        android:layout_marginTop="6dp" android:layout_marginBottom="6dp" />
     <FrameLayout
-        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
-        android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
+        android:layout_marginBottom="8dp"
         android:background="@drawable/section_feed_background"
         android:clipToOutline="true">
         <ListView android:id="@android:id/list"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:paddingBottom="88dp" android:clipToPadding="false"
+            android:overScrollMode="never"
             android:descendantFocusability="blocksDescendants"
             android:divider="#353B46" android:dividerHeight="1dp"
             android:footerDividersEnabled="false" />
@@ -19,12 +26,15 @@
             android:gravity="center" android:padding="24dp"
             android:textColor="#B4BECF" android:textSize="15sp"
             android:text="@string/msg_empty_list" />
+        <ImageButton android:id="@+id/new_conversation"
+            android:layout_width="@dimen/new_chat_button_size"
+            android:layout_height="@dimen/new_chat_button_size"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="@dimen/new_chat_button_inset"
+            android:layout_marginBottom="@dimen/new_chat_button_inset"
+            android:background="@drawable/new_chat_button_background"
+            android:elevation="6dp" android:scaleType="center"
+            android:src="@drawable/new_chat_icon"
+            android:contentDescription="@string/msg_new_conversation" />
     </FrameLayout>
-    <ImageButton android:id="@+id/new_conversation"
-        android:layout_width="56dp" android:layout_height="56dp"
-        android:layout_gravity="bottom|end" android:layout_margin="16dp"
-        android:background="@drawable/new_chat_button_background"
-        android:elevation="6dp" android:scaleType="center"
-        android:src="@drawable/new_chat_icon"
-        android:contentDescription="@string/msg_new_conversation" />
-</FrameLayout>
+</LinearLayout>

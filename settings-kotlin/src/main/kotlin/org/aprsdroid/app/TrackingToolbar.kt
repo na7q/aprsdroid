@@ -11,23 +11,15 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import org.aprsdroid.app.settings.R
 import kotlin.math.roundToInt
 
 internal object TrackingToolbar {
-    fun install(activity: Activity, ui: ActivityUi, compact: Boolean = false, search: View? = null) {
+    fun install(activity: Activity, ui: ActivityUi, compact: Boolean = false) {
         val actionBar = activity.actionBar ?: return
-        val controls = create(activity, ui, compact)
-        val custom = if (search == null) controls else LinearLayout(activity).apply {
-            setBaselineAligned(false)
-            addView(controls, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        }
-        actionBar.setCustomView(custom, ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        actionBar.setCustomView(create(activity, ui, compact), ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         actionBar.setDisplayShowCustomEnabled(true)
     }
 

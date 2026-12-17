@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="new_chat_button_size">56dp</dimen>
+    <dimen name="new_chat_button_inset">12dp</dimen>
+    <dimen name="conversation_row_inset">16dp</dimen>
+</resources>

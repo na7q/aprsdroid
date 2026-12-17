@@ -376,10 +376,9 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     }
 
     private fun setUpSearch(query: String) {
-        val bar = layoutInflater.inflate(R.layout.message_toolbar_search, null)
-        val capsule = bar.findViewById<View>(R.id.message_search_capsule)
-        val input = bar.findViewById<EditText>(R.id.message_search_input)
-        val clear = bar.findViewById<View>(R.id.message_search_clear)
+        val capsule = findViewById<View>(R.id.message_search_capsule)
+        val input = findViewById<EditText>(R.id.message_search_input)
+        val clear = findViewById<View>(R.id.message_search_clear)
         search = input
         input.setOnFocusChangeListener { _, focused -> capsule.isActivated = focused }
         input.addTextChangedListener(object : TextWatcher {
@@ -402,7 +401,6 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
             } else false
         }
         clear.setOnClickListener { input.text.clear() }
-        TrackingToolbar.install(this, ui, compact = true, search = bar)
         input.setText(query)
         input.clearFocus()
     }

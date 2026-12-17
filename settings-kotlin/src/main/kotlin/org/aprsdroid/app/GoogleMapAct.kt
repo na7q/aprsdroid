@@ -48,8 +48,12 @@ class GoogleMapAct : MapScreen() {
             }
             ready.setOnInfoWindowClickListener { marker -> marker.tag?.toString()?.let(ui::openDetails) }
             ready.setOnCameraMoveListener { updateCamera(ready) }
-            ready.uiSettings.isCompassEnabled = true
+            ready.uiSettings.isCompassEnabled = isCoordinateChooser
             ready.uiSettings.isZoomControlsEnabled = true
+            if (!isCoordinateChooser) {
+                val controlsInset = (72 * resources.displayMetrics.density).toInt()
+                ready.setPadding(0, 0, 0, controlsInset)
+            }
             visibleCallsigns = ready.cameraPosition.zoom > 8
             startLoading()
         }
@@ -102,6 +106,14 @@ class GoogleMapAct : MapScreen() {
             marker.showInfoWindow()
             firstLoad = false
         } else map?.animateCamera(CameraUpdateFactory.newLatLng(marker.position))
+    }
+    override fun resetNorth() {
+        val ready = map ?: return
+        val camera = com.google.android.gms.maps.model.CameraPosition.Builder(ready.cameraPosition).bearing(0f).build()
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
+    }
+    override fun centerMap(lat: Double, lon: Double) {
+        map?.animateCamera(CameraUpdateFactory.newLatLng(LatLng(lat, lon)))
     }
     override fun changeZoom(delta: Int) = Unit
 

@@ -1,6 +1,20 @@
 package org.aprsdroid.app
 
 import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import android.widget.Switch
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
@@ -28,6 +42,8 @@ internal class MapControllerUi(
         fun onStationUpdate(stations: List<Station>)
         fun loadMapViewPosition(lat: Float, lon: Float, zoom: Float)
         fun setMapMode(mode: MapMode)
+        fun resetNorth()
+        fun centerMap(lat: Double, lon: Double)
     }
     val ui = ActivityUi(activity, callbacks)
     val prefs get() = ui.prefs
@@ -78,6 +94,12 @@ internal class MapControllerUi(
             accept.setOnClickListener { acceptCoordinates() }
             accept.isEnabled = false
         }
+        if (!isCoordinateChooser) {
+            activity.findViewById<View>(R.id.map_floating_controls)?.visibility = View.VISIBLE
+            activity.findViewById<View>(R.id.map_north)?.setOnClickListener { callbacks.resetNorth() }
+            activity.findViewById<View>(R.id.map_recenter)?.setOnClickListener { recenter() }
+            refreshFollowControl()
+        }
         ui.keyboardNavDialog(isCoordinateChooser)
     }
 
@@ -100,39 +122,135 @@ internal class MapControllerUi(
         ui.prepareMenu(menu)
         if (isCoordinateChooser) return true
         val tracking = targetcall.isNotEmpty()
-        menu.findItem(R.id.objects).isChecked = prefs.getShowObjects()
+        menu.findItem(R.id.age).isVisible = false
         menu.setGroupVisible(R.id.menu_context_call, tracking)
         menu.setGroupVisible(R.id.menu_options_activities, false)
         menu.setGroupVisible(R.id.menu_options, !tracking)
         menu.findItem(R.id.startstopbtn).isVisible = false
         menu.findItem(R.id.singlebtn).isVisible = false
-        val modes = menu.findItem(R.id.overlays).subMenu ?: return true
-        val current = MapModes.defaultMapMode(activity, prefs)
-        for (mode in MapModes.modes()) {
-            val item = modes.findItem(mode.menuId) ?: modes.add(R.id.mapmodes, mode.menuId, 0, null as CharSequence?)
-            item.isCheckable = true
-            if (mode == current) item.isChecked = true
-            item.isEnabled = mode.isAvailable(activity)
-        }
         return true
     }
 
     fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val mode = MapModes.fromMenuItem(activity, item)
-        if (mode != null) {
-            MapModes.setDefault(prefs, mode.tag)
-            callbacks.setMapMode(mode)
-            item.isChecked = true
-            return true
-        }
-        if (item.itemId == R.id.objects) {
-            showObjects = prefs.toggleBoolean("show_objects", true)
-            item.isChecked = showObjects
-            reloadMap()
+        if (item.itemId == R.id.overlays) {
+            showOverlaySheet()
             return true
         }
         return (targetcall.isNotEmpty() && ui.callAction(item.itemId, targetcall)) ||
             ui.menuAction(item)
+    }
+
+    private fun showOverlaySheet() {
+        val dialog = Dialog(activity).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
+        fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+        val pane = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(12))
+            setBackgroundResource(R.drawable.section_feed_background)
+        }
+        fun heading(label: Int, size: Float) = TextView(activity).apply {
+            setText(label)
+            textSize = size
+            setTextColor(0xffe4eaf3.toInt())
+            setPadding(0, dp(8), 0, dp(6))
+            pane.addView(this)
+        }
+        val current = MapModes.defaultMapMode(activity, prefs)
+        heading(R.string.map_overlays, 20f)
+        heading(R.string.map_basemap, 14f)
+        val modes = RadioGroup(activity).apply { orientation = LinearLayout.VERTICAL }
+        val labels = mapOf(R.id.normal to R.string.map_google, R.id.satellite to R.string.map_satellite,
+            R.id.openstreetmap to R.string.map_osm, R.id.maplibre to R.string.map_maplibre)
+        for (mode in MapModes.modes()) {
+            modes.addView(RadioButton(activity).apply {
+                id = mode.menuId
+                setText(labels.getValue(mode.menuId))
+                minHeight = dp(44)
+                isEnabled = mode.isAvailable(activity)
+            })
+        }
+        modes.check(current.menuId)
+        modes.setOnCheckedChangeListener { _, id ->
+            val chosen = MapModes.modes().firstOrNull { it.menuId == id } ?: return@setOnCheckedChangeListener
+            if (chosen == current) return@setOnCheckedChangeListener
+            dialog.dismiss()
+            MapModes.setDefault(prefs, chosen.tag)
+            callbacks.setMapMode(chosen)
+        }
+        pane.addView(modes)
+        if (current is MapLibreMode) {
+            pane.addView(Switch(activity).apply {
+                text = activity.getString(R.string.map_local_file)
+                minHeight = dp(48)
+                isChecked = prefs.isOfflineMap()
+                setOnCheckedChangeListener { _, enabled ->
+                    prefs.setBoolean("p.offlinemap", enabled)
+                    callbacks.setMapMode(current)
+                }
+            })
+            pane.addView(Button(activity).apply {
+                setText(R.string.map_offline_settings)
+                setOnClickListener { dialog.dismiss(); ui.openSection(R.id.preferences) }
+            })
+        }
+        pane.addView(Switch(activity).apply {
+            setText(R.string.map_objects)
+            minHeight = dp(48)
+            isChecked = prefs.getShowObjects()
+            setOnCheckedChangeListener { _, checked ->
+                prefs.setBoolean("show_objects", checked)
+                showObjects = checked
+                reloadMap()
+            }
+        })
+        val ageLabel = heading(R.string.age, 14f)
+        val choices = activity.resources.getStringArray(R.array.ages)
+        val minutes = activity.resources.getStringArray(R.array.age_minutes)
+        pane.addView(Spinner(activity).apply {
+            ageLabel.labelFor = View.generateViewId().also { id = it }
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, choices).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            val selected = minutes.indexOf(prefs.getString("show_age", "30"))
+            setSelection(selected.coerceAtLeast(0))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (minutes[position] != prefs.getString("show_age", "30")) {
+                        prefs.set("show_age", minutes[position])
+                        reloadMap()
+                    }
+                }
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+        dialog.setContentView(ScrollView(activity).apply { addView(pane) })
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+        }
+        dialog.show()
+        dialog.window?.setLayout(MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun refreshFollowControl() {
+        activity.findViewById<View>(R.id.map_recenter)?.apply {
+            isActivated = targetcall.isNotEmpty()
+            contentDescription = if (isActivated) activity.getString(R.string.map_recenter_followed, targetcall)
+                else activity.getString(R.string.map_recenter_station)
+        }
+    }
+
+    private fun recenter() {
+        val call = targetcall.ifEmpty { prefs.getCallSsid() }
+        db.getStaPosition(call).use { position ->
+            if (position.moveToFirst()) {
+                callbacks.centerMap(position.getInt(StationColumns.COLUMN_LAT) / 1e6,
+                    position.getInt(StationColumns.COLUMN_LON) / 1e6)
+                return
+            }
+        }
+        android.widget.Toast.makeText(activity, activity.getString(R.string.map_no_station_position, call),
+            android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun getTargetCall() = activity.intent?.dataString.orEmpty()
@@ -140,12 +258,14 @@ internal class MapControllerUi(
         targetcall = call
         activity.setTitle(R.string.sta_map)
         activity.actionBar?.subtitle = call
+        refreshFollowControl()
         activity.invalidateOptionsMenu()
     }
     fun stopFollowStation() {
         targetcall = ""
         activity.setTitle(R.string.sta_map)
         activity.actionBar?.subtitle = null
+        refreshFollowControl()
         activity.invalidateOptionsMenu()
     }
     fun switchMapActivity() {
@@ -246,6 +366,8 @@ abstract class MapScreen : Activity(), LoadingIndicator {
         override fun loadMapViewPosition(lat: Float, lon: Float, zoom: Float) =
             this@MapScreen.loadMapViewPosition(lat, lon, zoom)
         override fun setMapMode(mode: MapMode): Unit = this@MapScreen.setMapMode(mode)
+        override fun resetNorth() = this@MapScreen.resetNorth()
+        override fun centerMap(lat: Double, lon: Double) = this@MapScreen.centerMap(lat, lon)
     })
     protected val ui get() = controls.ui
     protected val prefs get() = controls.prefs
@@ -265,6 +387,8 @@ abstract class MapScreen : Activity(), LoadingIndicator {
     protected fun updateCoordinateInfo(lat: Float, lon: Float) = controls.updateCoordinateInfo(lat, lon)
     protected fun validateSymbol(symbol: String?) = controls.validateSymbol(symbol)
     protected fun symbolBitmap(symbol: String, size: Int) = controls.symbolBitmap(symbol, size)
+    protected abstract fun resetNorth()
+    protected abstract fun centerMap(lat: Double, lon: Double)
     protected abstract fun changeZoom(delta: Int)
     protected abstract fun loadMapViewPosition(lat: Float, lon: Float, zoom: Float)
     internal abstract fun onStationUpdate(stations: List<MapControllerUi.Station>)

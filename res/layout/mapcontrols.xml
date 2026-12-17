@@ -39,4 +39,33 @@
 		android:text="ok"
 		/>
 </LinearLayout>
+<LinearLayout
+    android:id="@+id/map_floating_controls"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|end"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="12dp"
+    android:orientation="horizontal"
+    android:visibility="gone">
+    <ImageButton
+        android:id="@+id/map_north"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/map_floating_background"
+        android:contentDescription="@string/map_reset_north"
+        android:elevation="4dp"
+        android:scaleType="center"
+        android:src="@drawable/map_north_icon" />
+    <ImageButton
+        android:id="@+id/map_recenter"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/map_floating_background"
+        android:contentDescription="@string/map_recenter_station"
+        android:elevation="4dp"
+        android:scaleType="center"
+        android:src="@drawable/map_recenter_icon" />
+</LinearLayout>
 </merge>

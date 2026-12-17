@@ -17,12 +17,12 @@
         android:layout_gravity="bottom|left"
         android:layout_marginLeft="12dp"
         android:layout_marginBottom="36dp"
-        android:background="#DDFFFFFF"
-        android:paddingLeft="6dp"
-        android:paddingRight="6dp"
+        android:background="@drawable/section_feed_background"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
-        android:textColor="#212121"
+        android:textColor="#E4EAF3"
         android:textSize="14sp"
         android:visibility="gone" />
     <TextView

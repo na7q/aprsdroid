@@ -1,33 +1,16 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-	<item android:id="@id/map_downloads"
-		android:title="@string/map_downloads"
-		android:icon="@drawable/map_download_icon"
-		android:showAsAction="always"
-		android:visible="false" />
-	<item android:id="@+id/age"
-		android:title="@string/age"
-		android:alphabeticShortcut="a"
-		android:showAsAction="ifRoom"
-		android:icon="@android:drawable/ic_menu_today" />
-	<item android:id="@+id/overlays"
-		android:title="@string/map_overlays"
-		android:alphabeticShortcut="o"
-		android:showAsAction="ifRoom"
-		android:icon="@android:drawable/ic_menu_view" >
-		<menu>
-			<group android:checkableBehavior="all">
-				<item android:id="@+id/objects"
-					android:title="@string/map_objects" />
-			</group>
-			<group android:id="@+id/mapmodes" android:checkableBehavior="single">
-				<item android:id="@+id/normal"
-					android:title="@string/map_google" />
-				<item android:id="@+id/satellite"
-					android:title="@string/map_satellite" />
-				<item android:id="@+id/openstreetmap" android:title="@string/map_osm" />
-				<item android:id="@+id/maplibre" android:title="@string/map_maplibre" />
-			</group>
-		</menu>
-	</item>
+    <item android:id="@id/map_downloads"
+        android:title="@string/map_downloads"
+        android:icon="@drawable/map_download_icon"
+        android:showAsAction="always"
+        android:visible="false" />
+    <item android:id="@+id/age"
+        android:title="@string/age"
+        android:alphabeticShortcut="a"
+        android:icon="@android:drawable/ic_menu_today" />
+    <item android:id="@+id/overlays"
+        android:title="@string/map_overlays"
+        android:alphabeticShortcut="o"
+        android:icon="@drawable/map_layers_icon"
+        android:showAsAction="always" />
 </menu>
-

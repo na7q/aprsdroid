@@ -42,6 +42,11 @@ final class MapLibreGeometry {
             : CameraUpdateFactory.newLatLngZoom(target, zoom));
     }
 
+    static void resetNorth(MapLibreMap map) {
+        CameraPosition camera = new CameraPosition.Builder(map.getCameraPosition()).bearing(0).build();
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(camera));
+    }
+
     static void zoomBy(MapLibreMap map, double delta) {
         map.animateCamera(CameraUpdateFactory.zoomBy(delta));
     }

@@ -37,7 +37,7 @@ internal object SectionNavigation {
             setDisplayHomeAsUpEnabled(false)
             setDisplayShowTitleEnabled(false)
         }
-        if (current != R.id.conversations) TrackingToolbar.install(activity, ui, compact = current == R.id.map)
+        TrackingToolbar.install(activity, ui, compact = current == R.id.map)
     }
 
     fun attachSettingsNavigation(activity: Activity, ui: ActivityUi, mainSettings: Boolean) {

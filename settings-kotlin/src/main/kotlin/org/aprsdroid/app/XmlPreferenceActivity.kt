@@ -41,8 +41,18 @@ abstract class XmlPreferenceActivity(private val preferencesXml: Int) : Preferen
     private fun styleRows(group: PreferenceGroup) {
         for (index in 0 until group.preferenceCount) {
             val preference = group.getPreference(index)
-            preference.layoutResource = if (preference is PreferenceCategory)
-                R.layout.settings_category else R.layout.settings_row
+            preference.layoutResource = if (preference is PreferenceCategory) {
+                R.layout.settings_category
+            } else {
+                val joinsPrevious = index > 0 && group.getPreference(index - 1) !is PreferenceCategory
+                val joinsNext = index + 1 < group.preferenceCount && group.getPreference(index + 1) !is PreferenceCategory
+                when {
+                    joinsPrevious && joinsNext -> R.layout.settings_row_middle
+                    joinsPrevious -> R.layout.settings_row_last
+                    joinsNext -> R.layout.settings_row_first
+                    else -> R.layout.settings_row
+                }
+            }
             when (preference) {
                 is CheckBoxPreference -> preference.widgetLayoutResource = R.layout.settings_toggle
                 is PreferenceScreen -> preference.widgetLayoutResource = R.layout.settings_disclosure

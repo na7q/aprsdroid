@@ -210,6 +210,13 @@
 <string name="p_message_id_title">Disable Message ID</string>
 <string name="p_message_id_summary">Removes message ID from outgoing packets</string>
 <!-- map view -->
+<string name="map_basemap">Basemap</string>
+<string name="map_local_file">Local offline file</string>
+<string name="map_offline_settings">Offline map settings</string>
+<string name="map_reset_north">Reset north</string>
+<string name="map_recenter_station">Center on my station</string>
+<string name="map_recenter_followed">Center on %1$s (following)</string>
+<string name="map_no_station_position">No position is available for %1$s</string>
 <string name="map_overlays">Overlays</string>
 <string name="map_google">Google: Map</string>
 <string name="map_satellite">Google: Satellite</string>
