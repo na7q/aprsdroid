@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="map_station_picker_row_height">52dp</dimen>
+</resources>

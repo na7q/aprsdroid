@@ -1,6 +1,7 @@
 package org.aprsdroid.app
 
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,19 +11,26 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.os.Bundle
 import org.aprsdroid.app.settings.R
 import org.aprsdroid.app.MapControllerUi.Station
 import android.text.format.Formatter
 import android.util.Log
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -507,15 +515,56 @@ class MapLibreAct : MapScreen() {
         val ready = map ?: return false
         if (isCoordinateChooser || capturingArea || areaDialog != null) return false
         val radius = 14 * metrics.density
-        val calls = stations.filter {
+        val candidates = stations.filter {
             val marker = MapLibreGeometry.toScreen(ready, it.lat, it.lon)
             abs(marker.x - screen.x) <= radius && abs(marker.y - screen.y) <= radius
-        }.map { it.call }.distinct()
-        if (calls.size == 1) selected(calls.first())
-        else if (calls.isNotEmpty()) AlertDialog.Builder(this).setTitle(R.string.map_select)
-            .setItems(calls.toTypedArray()) { _, which -> selected(calls[which]) }
-            .setNegativeButton(android.R.string.cancel, null).show()
-        return calls.isNotEmpty()
+        }.distinctBy { it.call }
+        if (candidates.size == 1) selected(candidates.first().call)
+        else if (candidates.isNotEmpty()) showStationPicker(candidates, selected)
+        return candidates.isNotEmpty()
+    }
+
+    private fun showStationPicker(candidates: List<Station>, selected: (String) -> Unit) {
+        hideStationPreview()
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setContentView(R.layout.map_station_picker)
+            setCanceledOnTouchOutside(true)
+        }
+        val list = dialog.findViewById<ListView>(R.id.map_station_choices)
+        val iconSize = (24 * metrics.density).roundToInt()
+        list.adapter = object : ArrayAdapter<Station>(
+            this@MapLibreAct, R.layout.map_station_picker_row, android.R.id.text1, candidates
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = super.getView(position, convertView, parent) as TextView
+                val station = candidates[position]
+                row.text = station.call
+                val icon = BitmapDrawable(resources, symbolBitmap(validateSymbol(station.symbol), iconSize))
+                icon.setBounds(0, 0, iconSize, iconSize)
+                row.setCompoundDrawablesRelative(icon, null, null, null)
+                return row
+            }
+        }
+        list.setOnItemClickListener { _, _, position, _ ->
+            dialog.dismiss()
+            selected(candidates[position].call)
+        }
+        dialog.findViewById<View>(R.id.map_station_picker_close).setOnClickListener { dialog.cancel() }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            val margin = (12 * metrics.density).roundToInt()
+            val maxWidth = (480 * metrics.density).roundToInt()
+            setLayout(minOf(metrics.widthPixels - 2 * margin, maxWidth), ViewGroup.LayoutParams.WRAP_CONTENT)
+            attributes = attributes.apply { y = (88 * metrics.density).roundToInt() }
+        }
+        list.layoutParams = list.layoutParams.apply {
+            val rowHeight = resources.getDimensionPixelSize(R.dimen.map_station_picker_row_height)
+            val contentHeight = rowHeight * candidates.size + list.dividerHeight * (candidates.size - 1)
+            height = minOf(contentHeight, maxOf(rowHeight, metrics.heightPixels * 2 / 5))
+        }
     }
 
     private fun feature(kind: String, points: JSONArray, role: String): JSONObject =
