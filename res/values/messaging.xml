@@ -1,3 +1,8 @@
 <resources>
     <integer name="aprs_message_limit">67</integer>
+    <integer name="aprs_message_draft_limit">500</integer>
+    <plurals name="msg_packet_count">
+        <item quantity="one">%d packet</item>
+        <item quantity="other">%d packets</item>
+    </plurals>
 </resources>

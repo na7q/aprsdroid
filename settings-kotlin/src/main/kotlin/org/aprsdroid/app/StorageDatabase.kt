@@ -385,7 +385,28 @@ class StorageDatabase(context: Context) :
 
     fun getPendingMessages(retries: Int): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS, "type = 2 and retrycnt <= ?",
-            arrayOf(retries.toString()), null, null, null, null)
+            arrayOf(retries.toString()), null, null, "_id ASC", null)
+
+    fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean) {
+        val db = writableDatabase
+        val timestamp = System.currentTimeMillis()
+        db.beginTransaction()
+        try {
+            for (part in parts) {
+                addMessage(ContentValues().apply {
+                    put(Message.TS, timestamp)
+                    put(Message.RETRYCNT, 0)
+                    put(Message.CALL, call)
+                    if (assignIds) put(Message.MSGID, createMsgId(call))
+                    put(Message.TYPE, Message.TYPE_OUT_NEW)
+                    put(Message.TEXT, part)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     fun addMessage(values: ContentValues): Long =
         writableDatabase.insertOrThrow(Message.TABLE, Message._ID, values)

@@ -22,13 +22,18 @@
         android:orientation="vertical" android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="16dp" android:paddingEnd="12dp">
+            android:paddingStart="16dp" android:paddingEnd="12dp"
+            android:paddingTop="8dp" android:paddingBottom="8dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:labelFor="@+id/message_recipient" android:text="@string/msg_recipient_label"
                 android:textColor="?android:attr/textColorSecondary" android:textSize="16sp" />
             <EditText android:id="@id/message_recipient" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:layout_marginStart="8dp" android:hint="@string/p_callsign"
+                android:background="@drawable/message_search_background"
+                android:paddingStart="14dp" android:paddingEnd="14dp"
+                android:paddingTop="8dp" android:paddingBottom="8dp"
+                android:gravity="center_vertical" android:textColorHint="#B4BECF"
                 android:singleLine="true" android:maxLength="9" android:imeOptions="actionNext"
                 android:inputType="textCapCharacters|textNoSuggestions"
                 android:digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-" />
@@ -59,7 +64,7 @@
                 android:paddingTop="8dp" android:paddingBottom="8dp"
                 android:gravity="center_vertical" android:textColorHint="#B4BECF"
                 android:hint="@string/msg_message_text" android:singleLine="true"
-                android:maxLength="@integer/aprs_message_limit" android:imeOptions="actionSend"
+                android:maxLength="@integer/aprs_message_draft_limit" android:imeOptions="actionSend"
                 android:inputType="textShortMessage|textCapSentences|textAutoCorrect" />
             <TextView android:id="@+id/message_count"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"

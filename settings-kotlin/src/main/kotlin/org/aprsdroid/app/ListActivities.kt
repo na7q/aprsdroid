@@ -454,6 +454,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val count by lazy { findViewById(R.id.message_count) as TextView }
     private val recipient by lazy { findViewById(R.id.message_recipient) as EditText }
     private val avatar by lazy { findViewById<ImageView>(R.id.message_contact_avatar) }
+    private val packetLimit by lazy { resources.getInteger(R.integer.aprs_message_limit) }
     private val composing get() = targetCall.isEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -636,15 +637,9 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             recipient.requestFocus()
             return
         }
+        val parts = MessagePacketParts.split(text, packetLimit)
+        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false))
         input.text.clear()
-        database.addMessage(ContentValues().apply {
-            put(Message.TS, System.currentTimeMillis())
-            put(Message.RETRYCNT, 0)
-            put(Message.CALL, destination)
-            if (!prefs.getBoolean("p.msgidoff", false)) put(Message.MSGID, database.createMsgId(destination))
-            put(Message.TYPE, Message.TYPE_OUT_NEW)
-            put(Message.TEXT, text)
-        })
         ui.sendMessageBroadcast(destination, text)
         sendBroadcast(AprsService.MSG_PRIV_INTENT)
         if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
@@ -657,8 +652,13 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override fun afterTextChanged(text: Editable?) {
         send.isEnabled = input.text.isNotEmpty() && (!composing || recipient.text.isNotEmpty())
         send.alpha = if (send.isEnabled) 1f else 0.38f
-        count.text = getString(R.string.msg_character_count, input.length(),
-            resources.getInteger(R.integer.aprs_message_limit))
+        val draft = input.text.toString()
+        val parts = MessagePacketParts.split(draft, packetLimit).size
+        count.text = if (parts == 1) {
+            getString(R.string.msg_character_count, draft.toByteArray(Charsets.UTF_8).size, packetLimit)
+        } else {
+            resources.getQuantityString(R.plurals.msg_packet_count, parts, parts)
+        }
     }
     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
     override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
