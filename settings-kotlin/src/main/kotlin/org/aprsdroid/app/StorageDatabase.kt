@@ -137,10 +137,12 @@ class StorageDatabase(context: Context) :
         const val TEXT = "text"        // message text
         const val KIND = "is_group" // Direct and Group already use values 0 and 1 in v6.
         const val SENDER = "sender"
+        const val DIGI_PATH_OVERRIDE = "digi_path_override"
         const val REPEAT_MODE = "repeat_mode"
         const val REPEAT_INTERVAL = "repeat_interval"
         const val REPEAT_LIMIT = "repeat_limit"
         const val REPEAT_END = "repeat_end"
+        const val GROUP_LAST_HEARD = "group_last_heard"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -183,6 +185,8 @@ class StorageDatabase(context: Context) :
         addMessageUnreadColumn(db)
         addMessageGroupColumns(db)
         addBroadcastRepeatColumns(db)
+        addGroupLastHeardColumn(db)
+        addDigiPathOverrideColumn(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -197,6 +201,16 @@ class StorageDatabase(context: Context) :
         if (from < 5 && to >= 5) addMessageUnreadColumn(db)
         if (from < 6 && to >= 6) addMessageGroupColumns(db)
         if (from < 7 && to >= 7) addBroadcastRepeatColumns(db)
+        if (from < 8 && to >= 8) addGroupLastHeardColumn(db)
+        if (from < 9 && to >= 9) addDigiPathOverrideColumn(db)
+    }
+
+    private fun addDigiPathOverrideColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.DIGI_PATH_OVERRIDE} TEXT")
+    }
+
+    private fun addGroupLastHeardColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.GROUP_LAST_HEARD} INTEGER")
     }
 
     private fun addBroadcastRepeatColumns(db: SQLiteDatabase) {
@@ -275,14 +289,16 @@ class StorageDatabase(context: Context) :
         var selection = "type = 1 AND call = ? AND is_group = ? AND COALESCE(msgid, '') = ? AND text = ?"
         var args = arrayOf(call, kind.id.toString(), message.messageNumber.orEmpty(), message.messageBody)
         if (kind == MessageKind.GROUP) {
-            selection += " AND sender = ? AND ts >= ?"
-            args += arrayOf(source, (currentTs - 30_000L).toString())
-        } else if (prefs.getBoolean("p.msgdupetoggle", false)) {
+            if (!prefs.getBoolean("p.msgdupetoggle", false)) return false
+            selection += " AND sender = ? COLLATE NOCASE"
+            args += source
+        }
+        if (prefs.getBoolean("p.msgdupetoggle", false)) {
             val duration = runCatching { prefs.getString("p.msgdupetime", null)?.trim()?.toInt() }
                 .getOrNull() ?: 30
             if (duration == 0) return false
             selection += " AND ts >= ?"
-            args += (currentTs - duration * 1000).toString()
+            args += (currentTs - duration * 1000L).toString()
         }
         return readableDatabase.query(Message.TABLE, Message.COLUMNS, selection, args,
             null, null, null, null).use { it.moveToFirst() }
@@ -290,7 +306,39 @@ class StorageDatabase(context: Context) :
 
     fun addMessage(ts: Long, sourceCall: String, message: MessagePacket,
                    kind: MessageKind, call: String): Boolean {
-        if (isMessageDuplicate(call, sourceCall, message, ts, kind)) {
+        if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
+            return storeIncomingMessage(ts, sourceCall, message, kind, call,
+                isMessageDuplicate(call, sourceCall, message, ts, kind))
+        }
+
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // Keep the original thread timestamp and unread state when a repeated packet arrives.
+            val updated = db.compileStatement("""UPDATE messages
+                SET group_last_heard = MAX(COALESCE(group_last_heard, ts), ?)
+                WHERE type = ? AND is_group = ? AND call = ? AND sender = ? COLLATE NOCASE AND text = ?
+                  AND COALESCE(group_last_heard, ts) >= ?""").use { query ->
+                query.bindLong(1, ts)
+                query.bindLong(2, Message.TYPE_INCOMING.toLong())
+                query.bindLong(3, MessageKind.GROUP.id.toLong())
+                query.bindString(4, call)
+                query.bindString(5, sourceCall)
+                query.bindString(6, message.messageBody)
+                query.bindLong(7, ts - GROUP_REPEAT_WINDOW_MS)
+                query.executeUpdateDelete()
+            }
+            val stored = storeIncomingMessage(ts, sourceCall, message, kind, call, updated > 0)
+            db.setTransactionSuccessful()
+            return stored
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun storeIncomingMessage(ts: Long, sourceCall: String, message: MessagePacket,
+                                     kind: MessageKind, call: String, duplicate: Boolean): Boolean {
+        if (duplicate) {
             Log.i(TAG, "received duplicate message from $sourceCall: $message")
             return false
         }
@@ -413,10 +461,29 @@ class StorageDatabase(context: Context) :
             arrayOf(pattern, pattern), limit)
     }
 
-    fun getMessages(call: String, kind: MessageKind): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, "call = ? AND is_group = ?",
-            arrayOf(call, kind.id.toString()),
+    internal fun useRollingGroupFilter(): Boolean =
+        prefs.groupDuplicateFilter() != "messaging"
+
+    fun getMessages(call: String, kind: MessageKind): Cursor {
+        val selection = "call = ? AND is_group = ?"
+        val args = arrayOf(call, kind.id.toString())
+        if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
+            return readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, selection,
+                args, null, null, "_id ASC", null)
+        }
+        // Each matching successor within the rolling window hides its predecessor in the thread.
+        // Keep the stored rows so switching filters restores the full history.
+        val deduplicated = """$selection AND (type != ? OR NOT EXISTS (
+            SELECT 1 FROM messages AS newer
+            WHERE newer.call = messages.call AND newer.is_group = messages.is_group
+                AND newer.type = messages.type AND newer._id > messages._id
+                AND newer.sender = messages.sender COLLATE NOCASE AND newer.text = messages.text
+                AND newer.ts BETWEEN messages.ts AND COALESCE(messages.group_last_heard, messages.ts) + ?
+        ))"""
+        return readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, deduplicated,
+            args + arrayOf(Message.TYPE_INCOMING.toString(), GROUP_REPEAT_WINDOW_MS.toString()),
             null, null, "_id ASC", null)
+    }
 
     fun countUnreadByKind(): Map<MessageKind, Int> =
         readableDatabase.query(Message.TABLE, arrayOf(Message.KIND, "COUNT(*)"),
@@ -432,12 +499,12 @@ class StorageDatabase(context: Context) :
 
     fun getPendingMessages(retries: Int): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS + arrayOf(Message.REPEAT_MODE,
-            Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END),
+            Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END, Message.DIGI_PATH_OVERRIDE),
             "type = 2 AND (is_group != 0 OR retrycnt <= ?)",
             arrayOf(retries.toString()), null, null, "_id ASC", null)
 
     internal fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind,
-                                      broadcastRepeat: BroadcastRepeat = BroadcastRepeat()) {
+                                      broadcastRepeat: BroadcastRepeat = BroadcastRepeat(), digiPathOverride: String? = null) {
         val db = writableDatabase
         val timestamp = System.currentTimeMillis()
         db.beginTransaction()
@@ -453,6 +520,9 @@ class StorageDatabase(context: Context) :
                     put(Message.RETRYCNT, 0)
                     put(Message.CALL, call)
                     put(Message.KIND, kind.id)
+                    if (kind == MessageKind.BULLETIN && digiPathOverride != null) {
+                        put(Message.DIGI_PATH_OVERRIDE, digiPathOverride)
+                    }
                     if (kind != MessageKind.DIRECT) {
                         put(Message.REPEAT_MODE, broadcastRepeat.mode.ordinal)
                         put(Message.REPEAT_INTERVAL, broadcastRepeat.intervalSeconds)
@@ -536,7 +606,8 @@ class StorageDatabase(context: Context) :
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 7
+        private const val DB_VERSION = 9
+        private const val GROUP_REPEAT_WINDOW_MS = 35 * 60_000L
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"
         private const val TABLE_INDEX = "CREATE INDEX idx_%1\$s_%2\$s ON %1\$s (%2\$s)"

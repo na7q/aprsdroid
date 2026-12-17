@@ -12,7 +12,7 @@ import org.aprsdroid.app.StorageDatabase.Message
 class MessageService(private val host: PacketServiceHost, private val sender: Sender) {
     interface Sender {
         fun canSendBroadcast(): Boolean
-        fun send(message: MessagePacket)
+        fun send(message: MessagePacket, digiPathOverride: String? = null)
     }
 
     private val prefs = host.prefs
@@ -29,7 +29,7 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
     private fun notifyMessage(timestamp: Long, source: String, message: MessagePacket,
                               kind: MessageKind = MessageKind.DIRECT, call: String = source) {
         val stored = database.addMessage(timestamp, source, message, kind, call)
-        if (kind == MessageKind.BULLETIN && !stored) return
+        if (kind != MessageKind.DIRECT && !stored) return
         if (stored && kind != MessageKind.BULLETIN) {
             ServiceNotifier.notifyMessage(host.service, prefs.prefs, call,
                 if (kind == MessageKind.DIRECT) message.messageBody else "$source: ${message.messageBody}", kind)
@@ -109,7 +109,9 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (remaining > 0) return minOf(remaining, timeLeft)
         if (!sender.canSendBroadcast()) return minOf(15_000L, timeLeft)
 
-        sender.send(MessagePacket(cursor.getString(Message.COLUMN_CALL), cursor.getString(Message.COLUMN_TEXT), ""))
+        val digiPathOverride = cursor.getString(cursor.getColumnIndexOrThrow(Message.DIGI_PATH_OVERRIDE))
+        sender.send(MessagePacket(cursor.getString(Message.COLUMN_CALL), cursor.getString(Message.COLUMN_TEXT), ""),
+            digiPathOverride)
         val count = attempts + 1
         if (attempts == 0 && repeat.mode == BroadcastRepeat.Mode.TEMP) endAt = now + repeat.limit * 60_000L
         val complete = repeat.finished(count)

@@ -594,6 +594,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private var broadcastRepeat = BroadcastRepeat()
     private val groupMessage get() = messageKind == MessageKind.GROUP
     private val bulletinMessage get() = messageKind == MessageKind.BULLETIN
+    private val bulletinDigiPath by lazy { findViewById<EditText>(R.id.message_bulletin_digi_path) }
     private val input by lazy {
         findViewById<EditText>(R.id.msginput).apply {
             // Allow visual wrapping while retaining the single-line input type and IME Send action.
@@ -621,6 +622,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             actionBar?.setDisplayShowHomeEnabled(false)
             findViewById<View>(R.id.message_recipient_row).visibility = View.VISIBLE
             recipient.filters = arrayOf(InputFilter.AllCaps(), *recipient.filters)
+            bulletinDigiPath.filters = arrayOf(InputFilter.AllCaps())
             recipient.addTextChangedListener(this)
             findViewById<View>(R.id.message_type_direct).setOnClickListener { selectType(MessageKind.DIRECT) }
             findViewById<View>(R.id.message_type_group).setOnClickListener { selectType(MessageKind.GROUP) }
@@ -721,7 +723,9 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         findViewById<View>(R.id.message_type_group).isSelected = groupMessage
         findViewById<View>(R.id.message_type_bulletin).isSelected = bulletinMessage
         findViewById<View>(R.id.message_group_help).visibility = if (groupMessage) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.message_bulletin_help).visibility = if (bulletinMessage) View.VISIBLE else View.GONE
+        val bulletinVisibility = if (bulletinMessage) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.message_bulletin_help).visibility = bulletinVisibility
+        bulletinDigiPath.visibility = bulletinVisibility
         findViewById<View>(R.id.message_pick_group).visibility =
             if (groupMessage && MessageGroups.followed(prefs).isNotEmpty()) View.VISIBLE else View.GONE
         recipient.setHint(when (kind) {
@@ -918,7 +922,17 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             if (text.toByteArray(Charsets.UTF_8).size > packetLimit) return
             listOf(text)
         } else MessagePacketParts.split(text, packetLimit)
-        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false), messageKind, broadcastRepeat)
+        val pathOverride = if (composing && bulletinMessage) {
+            val normalized = MessageBulletins.normalizeDigiPath(bulletinDigiPath.text.toString())
+            if (normalized == null) {
+                bulletinDigiPath.error = getString(R.string.msg_bulletin_digi_path_invalid)
+                bulletinDigiPath.requestFocus()
+                return
+            }
+            normalized.takeIf { it.isNotEmpty() }
+        } else null
+        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false),
+            messageKind, broadcastRepeat, pathOverride)
         broadcastRepeat = BroadcastRepeat()
         renderBroadcastRepeat()
         if (groupMessage && composing) {

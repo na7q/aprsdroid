@@ -38,8 +38,8 @@ class AprsService : Service(), PacketServiceHost {
     private val messages by lazy { MessageService(this, object : MessageService.Sender {
         override fun canSendBroadcast() = running && primaryReady && poster != null && link_error == 0
 
-        override fun send(message: MessagePacket) {
-            val packet = newPacket(message)
+        override fun send(message: MessagePacket, digiPathOverride: String?) {
+            val packet = newPacket(message, digiPathOverride)
             sendPacket(packet)
             sendIsPacket(packet.toString())
         }
@@ -372,8 +372,9 @@ class AprsService : Service(), PacketServiceHost {
         super.onDestroy()
     }
 
-    private fun newPacket(payload: InformationField): APRSPacket = APRSPacket(prefs.getCallSsid(), version,
-        Digipeater.parseList(prefs.getString("digi_path", "WIDE1-1"), true), payload)
+    private fun newPacket(payload: InformationField, digiPathOverride: String? = null): APRSPacket =
+        APRSPacket(prefs.getCallSsid(), version,
+            Digipeater.parseList(digiPathOverride ?: prefs.getString("digi_path", "WIDE1-1"), true), payload)
 
     private fun formatLocation(symbol: String, status: String, location: Location): APRSPacket {
         val position = Position(location.latitude, location.longitude, 0, symbol[0], symbol[1])

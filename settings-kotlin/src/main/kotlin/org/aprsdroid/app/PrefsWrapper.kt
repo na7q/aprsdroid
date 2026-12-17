@@ -1,6 +1,7 @@
 package org.aprsdroid.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.location.LocationManager
 import android.media.AudioManager
 import android.os.Build
@@ -8,6 +9,11 @@ import android.preference.PreferenceManager
 import android.util.Log
 import java.util.Locale
 import org.aprsdroid.app.settings.R
+
+internal fun SharedPreferences.groupDuplicateFilter(): String {
+    val legacyDefault = if (getBoolean("p.group_use_message_duplicate_filter", false)) "messaging" else "rolling"
+    return getString("p.group_duplicate_filter", null) ?: legacyDefault
+}
 
 @Suppress("DEPRECATION")
 class PrefsWrapper(private val context: Context) {

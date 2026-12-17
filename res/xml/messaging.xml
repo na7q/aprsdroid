@@ -49,6 +49,14 @@
 		android:summary="@string/p_msgdupetime_summary"
 		android:dialogTitle="@string/p_msgdupetime_entry" />
 
+	<ListPreference
+		android:key="p.group_duplicate_filter"
+		android:title="@string/p_group_duplicate_filter"
+		android:dialogTitle="@string/p_group_duplicate_filter"
+		android:summary="%s"
+		android:entries="@array/p_group_duplicate_filter_entries"
+		android:entryValues="@array/p_group_duplicate_filter_values" />
+
 	<CheckBoxPreference
 		android:key="p.msgidoff"
 		android:title="@string/p_message_id_title"

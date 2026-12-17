@@ -130,10 +130,17 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
     }
 
     private var threadVisible = false
+    private var rollingGroupFilter = kind == MessageKind.GROUP && database.useRollingGroupFilter()
 
     fun setThreadVisible(visible: Boolean) {
         threadVisible = visible
-        if (visible) markLoadedMessagesRead()
+        if (!visible) return
+        val collapseGroups = kind == MessageKind.GROUP && database.useRollingGroupFilter()
+        if (rollingGroupFilter != collapseGroups) {
+            rollingGroupFilter = collapseGroups
+            reload()
+        }
+        markLoadedMessagesRead()
     }
 
     override fun finish(result: Cursor) {

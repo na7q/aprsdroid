@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class MessageBulletinsTest {
@@ -23,6 +24,22 @@ public class MessageBulletinsTest {
         assertTrue(bulletins.isBulletin("BLNA"));
         assertFalse(bulletins.isNumbered("BLNA"));
         assertFalse(bulletins.isBulletin("BLNACLUB"));
+    }
+
+    @Test
+    public void normalizesAnOptionalBulletinDigiPath() {
+        MessageBulletins bulletins = MessageBulletins.INSTANCE;
+        assertEquals("", bulletins.normalizeDigiPath("  "));
+        assertEquals("WIDE1-1,NA7Q-15", bulletins.normalizeDigiPath(" wide1-1, na7q-15 "));
+    }
+
+    @Test
+    public void rejectsInvalidBulletinDigiPaths() {
+        MessageBulletins bulletins = MessageBulletins.INSTANCE;
+        assertNull(bulletins.normalizeDigiPath("WIDE1-1*"));
+        assertNull(bulletins.normalizeDigiPath("WIDE1-16"));
+        assertNull(bulletins.normalizeDigiPath("WIDE1-1,,WIDE2-1"));
+        assertNull(bulletins.normalizeDigiPath("A,B,C,D,E,F,G,H,I"));
     }
 
     @Test

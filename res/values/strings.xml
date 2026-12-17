@@ -740,4 +740,13 @@
 <string name="msg_repeat_values_invalid">Enter a positive interval and count or duration.</string>
 <string name="msg_group_repeat_count">Repeating · %1$d/%2$d</string>
 <string name="msg_broadcast_repeating">Sent · Repeating</string>
+<string name="p_group_duplicate_filter">Group duplicate filter</string>
+<string-array name="p_group_duplicate_filter_entries">
+	<item>35-minute rolling filter</item>
+	<item>Use Messaging Preferences</item>
+</string-array>
+<string-array name="p_group_duplicate_filter_values" translatable="false">
+	<item>rolling</item>
+	<item>messaging</item>
+</string-array>
 </resources>
