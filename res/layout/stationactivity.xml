@@ -1,63 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-	android:layout_width="fill_parent"
-	android:layout_height="fill_parent"
-	android:orientation="vertical"
-	xmlns:android="http://schemas.android.com/apk/res/android"
-	>
-	<TextView
-		android:layout_width="fill_parent"
-		android:layout_height="wrap_content"
-		android:layout_marginBottom="5dp"
-		android:text="@string/sta_ssids"
-		/>
-	<ListView android:id="@android:id/list"
-		android:layout_width="fill_parent"
-		android:layout_height="100dp"
-		android:layout_weight="1"
-		android:descendantFocusability="blocksDescendants"
-		/>
-	<TextView
-		android:layout_width="fill_parent"
-		android:layout_height="wrap_content"
-		android:layout_marginBottom="5dp"
-		android:text="@string/sta_history"
-		/>
-	<ListView
-		android:id="@+id/postlist"
-		android:layout_width="fill_parent"
-		android:layout_height="100sp"
-		android:layout_weight="1"
-		android:descendantFocusability="blocksDescendants"
-		/>
-	<LinearLayout
-		android:layout_width="fill_parent"
-		android:layout_height="wrap_content"
-		android:orientation="horizontal">
-		<Button
-			android:id="@+id/map"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:layout_weight="1"
-			android:text="@string/sta_map"
-			>
-		</Button>
-		<Button
-			android:id="@+id/aprsfi"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:layout_weight="1"
-			android:text="@string/sta_aprsfi"
-			>
-		</Button>
-		<Button
-			android:id="@+id/qrzcom"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:layout_weight="1"
-			android:text="@string/sta_qrzcom"
-			>
-		</Button>
-	</LinearLayout>
-</LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/map"
+            style="@style/StationInfoAction"
+            android:text="@string/sta_map" />
+        <Button
+            android:id="@+id/aprsfi"
+            style="@style/StationInfoAction"
+            android:layout_marginStart="8dp"
+            android:text="@string/sta_aprsfi" />
+        <Button
+            android:id="@+id/qrzcom"
+            style="@style/StationInfoAction"
+            android:layout_marginStart="8dp"
+            android:text="@string/sta_qrzcom" />
+    </LinearLayout>
+
+    <TextView style="@style/StationInfoHeading" android:text="@string/sta_ssids" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/section_feed_background"
+        android:clipToOutline="true">
+        <ListView
+            android:id="@android:id/list"
+            style="@style/StationInfoList" />
+        <TextView
+            android:id="@android:id/empty"
+            style="@style/StationInfoEmpty"
+            android:text="@string/sta_no_reports" />
+    </FrameLayout>
+
+    <TextView style="@style/StationInfoHeading" android:text="@string/sta_history" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="2"
+        android:background="@drawable/section_feed_background"
+        android:clipToOutline="true">
+        <ListView
+            android:id="@+id/postlist"
+            style="@style/StationInfoList" />
+        <TextView
+            android:id="@+id/station_history_empty"
+            style="@style/StationInfoEmpty"
+            android:text="@string/sta_no_history" />
+    </FrameLayout>
+</LinearLayout>

@@ -16,7 +16,7 @@ import org.aprsdroid.app.settings.R
 @Suppress("DEPRECATION")
 internal class StationListAdapter(private val owner: Context, private val prefs: PrefsWrapper,
                          private val myCall: String, private val targetCall: String, private val mode: Int) :
-    SimpleCursorAdapter(owner, if (mode == NEIGHBORS) R.layout.hub_station_row else R.layout.stationview, null,
+    SimpleCursorAdapter(owner, if (mode != SINGLE) R.layout.hub_station_row else R.layout.stationview, null,
         arrayOf(Station.CALL, Station.COMMENT, Station.QRG),
         intArrayOf(R.id.station_call, R.id.listmessage, R.id.station_qrg)),
     LocationReceiver2.Loader<StationListAdapter.Result> {
@@ -67,8 +67,8 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         val unit = if (metric) "km" else "mi"
         val bearing = BEARINGS[((result[1].toInt() + 22 + 720) % 360) / 45]
         val distanceText = "%1.1f %s %s".format(distance, unit, bearing)
-        if (mode == NEIGHBORS) {
-            bindHubRow(view, context, call, timestamp, symbol, comment, qrg,
+        if (mode != SINGLE) {
+            bindStationRow(view, context, call, timestamp, symbol, comment, qrg,
                 distanceText.takeIf { localPosition != null }, speed, course, metric)
             return
         }
@@ -106,10 +106,14 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         super.bindView(view, context, cursor)
     }
 
-    private fun bindHubRow(view: View, context: Context, call: String, timestamp: Long,
+    private fun bindStationRow(view: View, context: Context, call: String, timestamp: Long,
                            symbol: String?, comment: String?, qrg: String?, distance: String?,
                            speed: Double, course: Float, metric: Boolean) {
-        view.setBackgroundColor(if (call == myCall) 0xff1d3029.toInt() else 0)
+        view.setBackgroundColor(when {
+            call == myCall -> 0xff1d3029.toInt()
+            mode == SSIDS && call == targetCall -> 0xff233149.toInt()
+            else -> 0
+        })
         view.findViewById<TextView>(R.id.station_call).text = call
         view.findViewById<SymbolView>(R.id.station_symbol).setSymbol(
             symbol?.takeIf { it.length == 2 } ?: context.getString(R.string.default_symbol))

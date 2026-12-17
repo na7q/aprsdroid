@@ -310,7 +310,7 @@ open class StationHelper(private val titleId: Int) : LoadingListActivity() {
 class StationActivity : StationHelper(R.string.app_sta) {
     private val database by lazy { StorageDatabase.open(this) }
     private val stations by lazy { StationListAdapter(this, prefs, prefs.getCallSsid(), targetCall, StationListAdapter.SSIDS) }
-    private val posts by lazy { PostListAdapter(this) }
+    private val posts by lazy { PostListAdapter(this, modernLog = true) }
     private var closed = false
     private val loader = LocationReceiver2(object : LocationReceiver2.Loader<Cursor> {
         override fun load(intent: Intent?) = database.getStaPosts(targetCall, "300").apply { count }
@@ -326,7 +326,10 @@ class StationActivity : StationHelper(R.string.app_sta) {
         listView.setOnCreateContextMenuListener(this)
         onStartLoading()
         listAdapter = stations
-        (findViewById(R.id.postlist) as ListView).adapter = posts
+        findViewById<ListView>(R.id.postlist).apply {
+            emptyView = findViewById<View>(R.id.station_history_empty)
+            adapter = posts
+        }
         registerReceiver(loader, IntentFilter(AprsService.UPDATE))
         loader.startTask(null)
         for (id in listOf(R.id.map, R.id.qrzcom, R.id.aprsfi)) {

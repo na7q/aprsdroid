@@ -79,6 +79,8 @@
 
 <!-- StationInfo activity -->
 <string name="sta_ssids">Station SSIDs</string>
+<string name="sta_no_reports">No station reports yet</string>
+<string name="sta_no_history">No packets logged for this station</string>
 <string name="sta_history">Station History</string>
 <string name="sta_map">Map</string>
 <string name="sta_extmap">External Map</string>

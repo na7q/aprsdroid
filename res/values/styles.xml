@@ -10,4 +10,46 @@
         <item name="android:shadowDy">0</item>
         <item name="android:padding">0sp</item>
     </style>
+    <style name="StationInfoAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:background">@drawable/section_feed_action_background</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#B8CEF0</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="StationInfoHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#B8CEF0</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="StationInfoList">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:descendantFocusability">blocksDescendants</item>
+        <item name="android:divider">#353B46</item>
+        <item name="android:dividerHeight">1dp</item>
+    </style>
+
+    <style name="StationInfoEmpty">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:textColor">#B4BECF</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:visibility">gone</item>
+    </style>
 </resources>
