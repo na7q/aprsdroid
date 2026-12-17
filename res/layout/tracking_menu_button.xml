@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ImageButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tracking_menu"
+    android:layout_width="48dp"
+    android:layout_height="match_parent"
+    android:background="?android:attr/selectableItemBackground"
+    android:focusable="true"
+    android:padding="0dp"
+    android:scaleType="center"
+    android:src="@drawable/tracking_menu_compact"
+    android:contentDescription="@string/tracking_menu" />

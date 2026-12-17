@@ -131,6 +131,7 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.options_prefs, menu)
+        TrackingToolbar.addTrackingAction(this, menu, settingsUi)
         return true
     }
 

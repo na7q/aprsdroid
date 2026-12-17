@@ -299,12 +299,23 @@ open class StationHelper(private val titleId: Int) : LoadingListActivity() {
         ui.setLongTitle(titleId, targetCall)
     }
 
+    protected fun setDetailContent(layout: Int, section: Int) {
+        SectionNavigation.setContent(this, layout, section, ui, detail = true)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.context_call, menu)
+        TrackingToolbar.addTrackingAction(this, menu, ui)
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = ui.callAction(item.itemId, targetCall)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == android.R.id.home) {
+            finish()
+            return true
+        }
+        return ui.callAction(item.itemId, targetCall)
+    }
 }
 
 class StationActivity : StationHelper(R.string.app_sta) {
@@ -322,7 +333,8 @@ class StationActivity : StationHelper(R.string.app_sta) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.stationactivity)
+        setDetailContent(R.layout.stationactivity, R.id.hub)
+        findViewById<TextView>(R.id.station_info_callsign).text = targetCall
         listView.setOnCreateContextMenuListener(this)
         onStartLoading()
         listAdapter = stations
@@ -431,7 +443,13 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val database by lazy { StorageDatabase.open(this) }
     private val messages by lazy { MessageListAdapter(this, prefs, targetCall) }
-    private val input by lazy { findViewById(R.id.msginput) as EditText }
+    private val input by lazy {
+        findViewById<EditText>(R.id.msginput).apply {
+            // Allow visual wrapping while retaining the single-line input type and IME Send action.
+            maxLines = Int.MAX_VALUE
+            setHorizontallyScrolling(false)
+        }
+    }
     private val send by lazy { findViewById<View>(R.id.msgsend) }
     private val count by lazy { findViewById(R.id.message_count) as TextView }
     private val recipient by lazy { findViewById(R.id.message_recipient) as EditText }
@@ -440,9 +458,9 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.message_act)
-        actionBar?.setDisplayShowHomeEnabled(false)
         if (composing) {
+            setContentView(R.layout.message_act)
+            actionBar?.setDisplayShowHomeEnabled(false)
             findViewById<View>(R.id.message_recipient_row).visibility = View.VISIBLE
             recipient.filters = arrayOf(InputFilter.AllCaps(), *recipient.filters)
             recipient.addTextChangedListener(this)
@@ -457,6 +475,8 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
             if (savedInstanceState == null) recipient.requestFocus()
         } else {
+            setDetailContent(R.layout.message_act, R.id.conversations)
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             findViewById<View>(R.id.message_contact_header).visibility = View.VISIBLE
             findViewById<TextView>(R.id.message_contact_callsign).text = targetCall
             avatar.setOnClickListener { showContactPhotoOptions() }
@@ -569,14 +589,6 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean =
         !composing && super.onCreateOptionsMenu(menu)
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (composing && item.itemId == android.R.id.home) {
-            finish()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.message)?.isVisible = false

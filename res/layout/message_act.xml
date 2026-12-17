@@ -43,24 +43,34 @@
         android:stackFromBottom="true" android:transcriptMode="normal" />
     <View android:layout_width="match_parent" android:layout_height="1dp"
         android:background="#28292D" />
-    <LinearLayout android:id="@+id/buttonlayout" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:orientation="vertical"
-        android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingBottom="8dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical">
+    <LinearLayout android:id="@+id/buttonlayout"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:baselineAligned="false" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:minHeight="48dp"
+            android:background="@drawable/message_search_background"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:baselineAligned="false" android:paddingEnd="14dp">
             <EditText android:id="@+id/msginput" android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="wrap_content" android:minHeight="48dp"
-                android:hint="@string/msg_message_text" android:singleLine="true" android:maxLength="@integer/aprs_message_limit"
-                android:imeOptions="actionSend"
+                android:background="@null" android:paddingStart="14dp" android:paddingEnd="8dp"
+                android:paddingTop="8dp" android:paddingBottom="8dp"
+                android:gravity="center_vertical" android:textColorHint="#B4BECF"
+                android:hint="@string/msg_message_text" android:singleLine="true"
+                android:maxLength="@integer/aprs_message_limit" android:imeOptions="actionSend"
                 android:inputType="textShortMessage|textCapSentences|textAutoCorrect" />
-            <ImageButton android:id="@+id/msgsend" android:layout_width="48dp"
-                android:layout_height="48dp" android:padding="12dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:src="@drawable/message_send_plane" android:scaleType="fitCenter"
-                android:contentDescription="@string/msg_send_action" android:enabled="false" />
+            <TextView android:id="@+id/message_count"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minEms="4" android:gravity="end" android:singleLine="true"
+                android:textColor="#B4BECF" android:textSize="12sp" />
         </LinearLayout>
-        <TextView android:id="@+id/message_count" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:gravity="right"
-            android:textColor="?android:attr/textColorSecondary" android:textSize="12sp" />
+        <ImageButton android:id="@+id/msgsend" android:layout_width="48dp"
+            android:layout_height="48dp" android:layout_marginStart="8dp"
+            android:padding="13dp" android:background="@drawable/new_chat_button_background"
+            android:src="@drawable/message_send_plane" android:tint="#F1F7FF"
+            android:scaleType="fitCenter" android:contentDescription="@string/msg_send_action"
+            android:enabled="false" />
     </LinearLayout>
 </LinearLayout>

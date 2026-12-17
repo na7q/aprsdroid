@@ -125,6 +125,7 @@ internal class MapControllerUi(
         menu.findItem(R.id.map).isVisible = false
         menu.findItem(R.id.startstopbtn).isVisible = false
         menu.findItem(R.id.singlebtn).isVisible = false
+        if (!isCoordinateChooser) TrackingToolbar.addTrackingAction(activity, menu, ui)
         if (isCoordinateChooser) for (index in 0 until menu.size()) menu.getItem(index).isVisible = false
         return true
     }

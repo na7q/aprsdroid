@@ -30,21 +30,21 @@ internal object SectionNavigation {
         Destination(R.id.preferences, R.string.section_settings, R.drawable.section_settings)
     )
 
-    fun setContent(activity: Activity, layout: Int, current: Int, ui: ActivityUi) {
+    fun setContent(activity: Activity, layout: Int, current: Int, ui: ActivityUi, detail: Boolean = false) {
         val content = activity.layoutInflater.inflate(layout, null)
-        activity.setContentView(wrap(activity, content, current, ui))
-        installToolbar(activity, ui)
+        activity.setContentView(wrap(activity, content, current, ui, reselect = detail))
+        installToolbar(activity, showBack = detail)
     }
 
-    private fun installToolbar(activity: Activity, ui: ActivityUi) {
+    private fun installToolbar(activity: Activity, showBack: Boolean = false) {
         activity.window.statusBarColor = ContextCompat.getColor(activity, R.color.section_status_bar)
         activity.actionBar?.apply {
             setDisplayShowHomeEnabled(false)
-            setDisplayHomeAsUpEnabled(false)
+            setDisplayHomeAsUpEnabled(showBack)
             setDisplayShowTitleEnabled(false)
             setBackgroundDrawable(activity.getDrawable(R.drawable.section_toolbar_background))
         }
-        TrackingToolbar.install(activity, ui)
+        TrackingToolbar.install(activity)
     }
 
     fun attachSettingsNavigation(activity: Activity, ui: ActivityUi, mainSettings: Boolean) {
@@ -53,7 +53,7 @@ internal object SectionNavigation {
         container.removeView(content)
         container.addView(wrap(activity, content, R.id.preferences, ui, reselect = !mainSettings),
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        if (mainSettings) installToolbar(activity, ui)
+        if (mainSettings) installToolbar(activity)
     }
 
     private fun wrap(activity: Activity, content: View, current: Int, ui: ActivityUi,

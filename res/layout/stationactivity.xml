@@ -8,6 +8,16 @@
     android:paddingTop="8dp"
     android:paddingBottom="8dp">
 
+    <TextView
+        android:id="@+id/station_info_callsign"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:paddingStart="4dp"
+        android:textColor="#EDF2FA"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

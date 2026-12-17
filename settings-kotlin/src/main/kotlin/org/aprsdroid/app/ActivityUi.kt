@@ -216,6 +216,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         val mainSections = listOf(R.id.hub, R.id.map, R.id.log, R.id.conversations)
         for (id in mainSections) menu.findItem(id).isVisible = own !in mainSections
         if (own in mainSections) {
+            TrackingToolbar.addTrackingAction(activity, menu, this)
             menu.findItem(R.id.startstopbtn).isVisible = false
             menu.findItem(R.id.singlebtn).isVisible = false
         }

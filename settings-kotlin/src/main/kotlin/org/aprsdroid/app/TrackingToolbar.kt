@@ -9,38 +9,53 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.ImageButton
 import android.widget.PopupMenu
 import android.widget.TextView
 import org.aprsdroid.app.settings.R
 import kotlin.math.roundToInt
 
 internal object TrackingToolbar {
-    fun install(activity: Activity, ui: ActivityUi) {
+    fun install(activity: Activity) {
         val actionBar = activity.actionBar ?: return
-        actionBar.setCustomView(create(activity, ui), ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        actionBar.setCustomView(createStatusBar(activity), ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         actionBar.setDisplayShowCustomEnabled(true)
     }
 
-    @Suppress("DEPRECATION")
-    private fun create(activity: Activity, ui: ActivityUi): View {
+    private fun createStatusBar(activity: Activity): View {
         val bar = activity.layoutInflater.inflate(R.layout.tracking_toolbar, null)
         val rf = bar.findViewById<TextView>(R.id.hub_rf_status)
         val aprsIs = bar.findViewById<TextView>(R.id.hub_is_status)
-        val tracking = bar.findViewById<TextView>(R.id.tracking_menu)
-        fun refresh() {
+        observeStatus(bar) {
             val status = AprsService.hubStatus
             renderLink(rf, R.string.hub_rf, status.rf)
             renderLink(aprsIs, R.string.hub_aprs_is, status.aprsIs)
-            val trackingColor = if (status.tracking) 0xff72d69a.toInt() else 0xffedf2fa.toInt()
-            tracking.compoundDrawablesRelative[2]?.mutate()?.setTint(trackingColor)
-            tracking.contentDescription = activity.getString(
-                if (status.tracking) R.string.tracking_menu_active else R.string.tracking_menu)
         }
+        return bar
+    }
 
+    fun addTrackingAction(activity: Activity, menu: Menu, ui: ActivityUi) {
+        activity.menuInflater.inflate(R.menu.section_tracking, menu)
+        val tracking = menu.findItem(R.id.section_tracking_action).actionView as ImageButton
+        bindTrackingMenu(tracking, ui)
+        observeStatus(tracking) { renderTracking(tracking) }
+    }
+
+    private fun renderTracking(tracking: ImageButton) {
+        val active = AprsService.hubStatus.tracking
+        val color = if (active) 0xff72d69a.toInt() else 0xffedf2fa.toInt()
+        tracking.setColorFilter(color)
+        tracking.contentDescription = tracking.context.getString(
+            if (active) R.string.tracking_menu_active else R.string.tracking_menu
+        )
+    }
+
+    private fun bindTrackingMenu(tracking: ImageButton, ui: ActivityUi) {
         tracking.setOnClickListener { anchor ->
-            val popup = PopupMenu(activity, anchor)
+            val popup = PopupMenu(anchor.context, anchor)
             popup.menu.add(0, R.id.startstopbtn, 0, if (AprsService.hubStatus.tracking)
                 R.string.stoplog else R.string.startlog)
             popup.menu.add(0, R.id.singlebtn, 1, R.string.singlelog)
@@ -60,22 +75,26 @@ internal object TrackingToolbar {
             }
             popup.show()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun observeStatus(view: View, refresh: () -> Unit) {
+        val context = view.context
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = refresh()
         }
-        bar.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 val filter = IntentFilter(AprsService.HUB_STATUS_CHANGED)
-                if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                else activity.registerReceiver(receiver, filter)
+                if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                else context.registerReceiver(receiver, filter)
                 refresh()
             }
 
             override fun onViewDetachedFromWindow(view: View) {
-                activity.unregisterReceiver(receiver)
+                context.unregisterReceiver(receiver)
             }
         })
-        return bar
     }
 
     private fun renderLink(view: TextView, label: Int, state: AprsService.LinkState) {

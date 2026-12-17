@@ -49,7 +49,7 @@ def versionCodeDate() {
 	def minor = project.findProperty("RELEASE_MINOR") ?: "00"
 	def dateVersion = new Date().format("yyyyMMdd" + minor).toInteger()
 	// Keep release builds installable over the signed 2.0 RC1 already in testing.
-	return Math.max(dateVersion, 2026121711)
+	return Math.max(dateVersion, 2026121717)
 }
 
 def mapsApiKey() {

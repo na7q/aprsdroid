@@ -35,18 +35,4 @@
         android:text="@string/hub_aprs_is"
         android:textColor="#EDF2FA"
         android:textSize="14sp" />
-    <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
-
-    <TextView
-        android:id="@+id/tracking_menu"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:background="?android:attr/selectableItemBackground"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:drawableEnd="@drawable/tracking_menu_compact"
-        android:drawablePadding="4dp"
-        android:contentDescription="@string/tracking_menu" />
 </LinearLayout>
