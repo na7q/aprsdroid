@@ -89,7 +89,7 @@ class StorageDatabase(context: Context) :
         const val COLUMN_QRG        = 11
         const val COLUMN_FLAGS    = 12
 
-        val COLUMNS_MAP = arrayOf(_ID, CALL, LAT, LON, SYMBOL, ORIGIN, QRG, COMMENT, SPEED, COURSE)
+        val COLUMNS_MAP = arrayOf(_ID, CALL, LAT, LON, SYMBOL, ORIGIN, QRG, COMMENT, SPEED, COURSE, TS, ALT)
         const val COLUMN_MAP_CALL    = 1
         const val COLUMN_MAP_LAT    = 2
         const val COLUMN_MAP_LON    = 3
@@ -99,6 +99,8 @@ class StorageDatabase(context: Context) :
         const val COLUMN_MAP_COMMENT    = 7
         const val COLUMN_MAP_SPEED    = 8
         const val COLUMN_MAP_CSE    = 9
+        const val COLUMN_MAP_TS     = 10
+        const val COLUMN_MAP_ALT    = 11
 
         // binary flags used for symbol coloring
         const val FLAG_MSGCAPABLE    = 1
@@ -226,6 +228,9 @@ class StorageDatabase(context: Context) :
 
         if (objectName != null) values.put(Station.ORIGIN, call)
         values.put(Station.SYMBOL, symbol)
+        AprsPacket.reportedAltitudeFeet(packet.aprsInformation, position)?.let {
+            values.put(Station.ALT, it)
+        }
         values.put(Station.COMMENT, comment)
         values.put(Station.QRG, AprsPacket.parseQrg(comment))
         if (courseSpeed != null) {

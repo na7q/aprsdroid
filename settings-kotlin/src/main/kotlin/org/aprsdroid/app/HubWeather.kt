@@ -14,6 +14,14 @@ internal object HubWeather {
     private val positionless = Regex("""^_[0-9]{8}""")
 
     data class Report(val time: Long, val fields: Map<Char, Int>) {
+        fun withoutZeroReadings(metric: Boolean): Report = copy(fields = fields.filter { (key, value) ->
+            when (key) {
+                'h' -> true // APRS encodes 100% relative humidity as 00.
+                't' -> value != if (metric) 32 else 0
+                else -> value != 0
+            }
+        })
+
         fun display(context: Context, metric: Boolean): String {
             val direction = fields['c']?.takeIf { it in 0..360 }
                 ?.let { context.getString(R.string.hub_weather_direction, it) }

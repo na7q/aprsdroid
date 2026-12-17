@@ -111,13 +111,9 @@ class MapLibreAct : MapScreen() {
                 }
             }
             MapLibreGeometry.setTapListeners(ready, { point ->
-                selectStation(point) { call ->
-                    if (call == targetcall) ui.openDetails(call) else {
-                        startFollowStation(call)
-                        followStation()
-                        reloadMap()
-                    }
-                }
+                val selected = selectStation(point) { showStationPreview(it) }
+                if (!selected) hideStationPreview()
+                selected
             }, { point -> selectStation(point, ui::openDetails) })
             reloadBasemap()
             startLoading()
@@ -245,6 +241,7 @@ class MapLibreAct : MapScreen() {
         val current = floor(MapLibreGeometry.cameraPosition(ready)?.get(2) ?: return).toInt()
             .coerceAtLeast(0)
         val min = (current - 2).coerceIn(0, OfflineMapDownloads.MAX_TILE_ZOOM)
+        hideStationPreview()
         capturingArea = true
         MapLibreGeometry.snapshot(ready) { bitmap ->
             capturingArea = false
@@ -508,7 +505,7 @@ class MapLibreAct : MapScreen() {
 
     private fun selectStation(screen: PointF, selected: (String) -> Unit): Boolean {
         val ready = map ?: return false
-        if (isCoordinateChooser) return false
+        if (isCoordinateChooser || capturingArea || areaDialog != null) return false
         val radius = 14 * metrics.density
         val calls = stations.filter {
             val marker = MapLibreGeometry.toScreen(ready, it.lat, it.lon)
@@ -609,6 +606,7 @@ class MapLibreAct : MapScreen() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        hideStationPreview()
         setIntent(intent)
         val call = getTargetCall()
         if (call.isNotEmpty()) startFollowStation(call) else stopFollowStation()

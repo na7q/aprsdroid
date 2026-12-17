@@ -6,7 +6,10 @@ import java.util.regex.Pattern
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import net.ab0oo.aprs.parser.CourseAndSpeedExtension
+import net.ab0oo.aprs.parser.InformationField
 import net.ab0oo.aprs.parser.Position
 
 object AprsPacket {
@@ -293,6 +296,41 @@ object AprsPacket {
         if (offset < 0) return null
         return advertisedTone.find(comment.substring(offset + qrg.length))?.groupValues?.get(1)
     }
+
+    @JvmStatic
+    fun reportedAltitudeFeet(field: InformationField, position: Position): Int? {
+        field.comment?.let { altitudeMarker.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            ?.let { return it }
+        position.altitude.takeUnless { it == -1 }?.let { return it }
+        return encodedAltitudeFeet(field.rawBytes?.toString(Charsets.US_ASCII).orEmpty())
+    }
+
+    @JvmStatic
+    fun encodedAltitudeFeet(payload: String): Int? {
+        val positionStart = when (payload.firstOrNull()) {
+            '!', '=' -> 1
+            '/', '@' -> 8
+            ';' -> 18
+            '\'', '`' -> {
+                val model = payload.getOrNull(9)
+                val start = if (model != null && model in ">]`") 10 else 9
+                if (payload.getOrNull(start + 3) != '}') return null
+                val encoded = base91Value(payload.substring(start, start + 3)) ?: return null
+                return ((encoded - 10000) / 0.3048).roundToInt()
+            }
+            else -> return null
+        }
+        val compressionType = payload.getOrNull(positionStart + 12) ?: return null
+        if (compressionType !in '!'..'{' || ((compressionType - '!') and 0x18) != 0x10) return null
+        if (payload[positionStart].isDigit() && payload[positionStart + 4] == '.' &&
+            payload[positionStart + 7] in "NS") return null
+        val encoded = base91Value(payload.substring(positionStart + 10, positionStart + 12)) ?: return null
+        return 1.002.pow(encoded).roundToInt()
+    }
+
+    private fun base91Value(value: String): Int? =
+        if (value.all { it in '!'..'{' }) value.fold(0) { result, digit -> result * 91 + (digit - '!') }
+        else null
 
     @JvmStatic
     fun parseComment(comment: String): String {

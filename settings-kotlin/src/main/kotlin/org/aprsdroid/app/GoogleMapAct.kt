@@ -43,10 +43,17 @@ class GoogleMapAct : MapScreen() {
             loadMapViewPosition()
             setMapMode(MapModes.defaultMapMode(this, prefs))
             ready.setOnMarkerClickListener { marker ->
-                marker.tag?.toString()?.let(::startFollowStation)
-                false
+                val station = marker.tag as? Station
+                if (station == null) false else if (isCoordinateChooser) {
+                    startFollowStation(station.call)
+                    false
+                } else {
+                    showStationPreview(station.call, station)
+                    true
+                }
             }
-            ready.setOnInfoWindowClickListener { marker -> marker.tag?.toString()?.let(ui::openDetails) }
+            ready.setOnMapClickListener { hideStationPreview() }
+            ready.setOnInfoWindowClickListener { marker -> (marker.tag as? Station)?.let { ui.openDetails(it.call) } }
             ready.setOnCameraMoveListener { updateCamera(ready) }
             ready.uiSettings.isCompassEnabled = isCoordinateChooser
             ready.uiSettings.isZoomControlsEnabled = true
@@ -125,6 +132,8 @@ class GoogleMapAct : MapScreen() {
             if (existing != null) {
                 existing.icon.position = position
                 existing.label.position = position
+                existing.icon.tag = station
+                existing.label.tag = station
                 continue
             }
             val symbol = validateSymbol(station.symbol)
@@ -140,8 +149,8 @@ class GoogleMapAct : MapScreen() {
                 icon.remove()
                 continue
             }
-            icon.tag = station.call
-            label.tag = station.call
+            icon.tag = station
+            label.tag = station
             markers[station.call] = MarkerInfo(icon, label)
         }
     }

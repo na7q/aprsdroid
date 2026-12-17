@@ -21,8 +21,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.os.AsyncTask
 import android.os.Bundle
 import android.os.Handler
+import android.text.format.DateUtils
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -31,6 +33,7 @@ import android.widget.TextView
 import org.aprsdroid.app.settings.R
 
 import org.aprsdroid.app.StorageDatabase.Position
+import org.aprsdroid.app.StorageDatabase.Post
 import org.aprsdroid.app.StorageDatabase.Station as StationColumns
 
 internal class MapControllerUi(
@@ -57,11 +60,15 @@ internal class MapControllerUi(
     private val resultIntent = Intent()
     private var listening = false
     private var destroyed = false
+    private var mapStations = emptyList<Station>()
+    private var previewStation: Station? = null
+    private var previewPacket: MapStationPacket? = null
+    private val preview by lazy { activity.findViewById<View>(R.id.map_station_preview) }
     data class Point(val lat: Double, val lon: Double)
     data class Station(
         val call: String, val origin: String?, val symbol: String?, val lat: Double,
-        val lon: Double, val qrg: String?, val comment: String?, val speed: Int,
-        val course: Int, val movelog: List<Point>
+        val lon: Double, val qrg: String?, val comment: String?, val speed: Int?,
+        val course: Int?, val lastHeard: Long, val altitudeFeet: Int?, val movelog: List<Point>
     ) {
         fun callQrg() = if (qrg.isNullOrEmpty()) call else "$call $qrg"
     }
@@ -70,6 +77,10 @@ internal class MapControllerUi(
         override fun load(intent: Intent?) = loadStations()
         override fun finish(result: List<Station>) {
             if (!destroyed && !activity.isFinishing) {
+                mapStations = result
+                previewStation?.let { selected ->
+                    refreshStationPreview(result.find { it.call == selected.call } ?: selected)
+                }
                 callbacks.onStationUpdate(result)
                 callbacks.onStopLoading()
             }
@@ -253,6 +264,105 @@ internal class MapControllerUi(
             android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    fun showStationPreview(call: String, fallback: Station?, onFollow: (String) -> Unit) {
+        if (isCoordinateChooser) return
+        val station = mapStations.find { it.call == call } ?: fallback ?: return
+        preview.findViewById<TextView>(R.id.map_station_call).text = call
+        refreshStationPreview(station)
+        preview.findViewById<View>(R.id.map_station_follow).setOnClickListener {
+            hideStationPreview()
+            onFollow(call)
+        }
+        preview.findViewById<View>(R.id.map_station_message).setOnClickListener { ui.openMessaging(call) }
+        preview.findViewById<View>(R.id.map_station_details).setOnClickListener { ui.openDetails(call) }
+        preview.findViewById<View>(R.id.map_station_close).setOnClickListener { hideStationPreview() }
+        preview.visibility = View.VISIBLE
+    }
+
+    private fun refreshStationPreview(station: Station) {
+        val previous = previewStation
+        previewStation = station
+        if (previous == null || previous.call != station.call || previous.lastHeard != station.lastHeard) {
+            previewPacket = null
+            loadPreviewPacket(station)
+        }
+        renderStationPreview(station)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadPreviewPacket(station: Station) {
+        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+            val packet = db.getPosts("ts = ? AND type IN (?, ?, ?)", arrayOf(
+                station.lastHeard.toString(), Post.TYPE_POST.toString(), Post.TYPE_INCMG.toString(),
+                Post.TYPE_IG.toString()
+            ), null).use { cursor ->
+                var match: MapStationPacket? = null
+                while (match == null && cursor.moveToNext()) {
+                    match = MapStationPacket.decode(
+                        cursor.getString(Post.COLUMN_MESSAGE), station.call, station.origin, station.lastHeard
+                    )
+                }
+                match
+            }
+            handler.post {
+                val current = previewStation
+                if (!destroyed && !activity.isFinishing &&
+                    current != null && current.call == station.call && current.lastHeard == station.lastHeard) {
+                    previewPacket = packet
+                    renderStationPreview(current)
+                }
+            }
+        }
+    }
+
+    private fun renderStationPreview(station: Station) {
+        val label = if (station.lastHeard > 0) {
+            val relative = DateUtils.getRelativeTimeSpanString(station.lastHeard, System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+            activity.getString(R.string.map_station_last_heard, relative)
+        } else activity.getString(R.string.map_station_last_heard_unknown)
+        preview.findViewById<TextView>(R.id.map_station_heard).text = label
+
+        val metric = prefs.isMetric()
+        val weather = previewPacket?.weather
+        val isWeather = weather != null || station.symbol?.getOrNull(1) == '_'
+        val speed = station.speed?.takeIf { !isWeather && it > 0 }?.let {
+            if (metric) activity.getString(R.string.hub_speed_metric, it * 1.852)
+            else activity.getString(R.string.hub_speed_imperial, it * 1.15077945)
+        }
+        val course = station.course?.takeIf { !isWeather && it in 1..360 }?.let {
+            activity.getString(R.string.hub_station_course, it.toDouble())
+        }
+        val altitude = (station.altitudeFeet ?: previewPacket?.altitudeFeet)?.takeIf { it != 0 }?.let {
+            if (metric) activity.getString(R.string.map_station_altitude_metric, it * 0.3048)
+            else activity.getString(R.string.map_station_altitude_imperial, it)
+        }
+        val frequency = station.qrg?.takeIf { it.isNotBlank() && it.toDoubleOrNull() != 0.0 }?.let {
+            val tone = AprsPacket.parseAdvertisedTone(station.comment, it)
+            if (tone == null) activity.getString(R.string.hub_frequency_mhz, it)
+            else activity.getString(R.string.hub_frequency_with_tone, it, tone)
+        }
+        val origin = station.origin?.let { activity.getString(R.string.map_station_reported_by, it) }
+        val summary = listOfNotNull(speed, altitude, course, frequency, origin).joinToString("  ·  ")
+        setPreviewDetail(R.id.map_station_packet_summary, summary)
+        setPreviewDetail(R.id.map_station_packet_weather, weather?.withoutZeroReadings(metric)?.display(activity, metric).orEmpty())
+        setPreviewDetail(R.id.map_station_packet_comment, station.comment.orEmpty().trim())
+    }
+
+    private fun setPreviewDetail(id: Int, value: String) {
+        preview.findViewById<TextView>(id).apply {
+            text = value
+            visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    fun hideStationPreview() {
+        if (previewStation == null) return
+        previewStation = null
+        previewPacket = null
+        preview.visibility = View.GONE
+    }
+
     fun getTargetCall() = activity.intent?.dataString.orEmpty()
     fun startFollowStation(call: String) {
         targetcall = call
@@ -327,7 +437,10 @@ internal class MapControllerUi(
                     cursor.getInt(StationColumns.COLUMN_MAP_LAT) / 1e6,
                     cursor.getInt(StationColumns.COLUMN_MAP_LON) / 1e6,
                     cursor.getString(StationColumns.COLUMN_MAP_QRG), cursor.getString(StationColumns.COLUMN_MAP_COMMENT),
-                    cursor.getInt(StationColumns.COLUMN_MAP_SPEED), cursor.getInt(StationColumns.COLUMN_MAP_CSE),
+                    StationColumns.COLUMN_MAP_SPEED.takeUnless(cursor::isNull)?.let(cursor::getInt),
+                    StationColumns.COLUMN_MAP_CSE.takeUnless(cursor::isNull)?.let(cursor::getInt),
+                    cursor.getLong(StationColumns.COLUMN_MAP_TS),
+                    StationColumns.COLUMN_MAP_ALT.takeUnless(cursor::isNull)?.let(cursor::getInt),
                     history[call].orEmpty()
                 ))
             }
@@ -382,6 +495,12 @@ abstract class MapScreen : Activity(), LoadingIndicator {
     protected open fun setMapMode(mode: MapMode): Unit = controls.switchMapActivity()
     protected fun startLoading() = controls.startLoading()
     protected fun reloadMap() = controls.reloadMap()
+    internal fun showStationPreview(call: String, fallback: MapControllerUi.Station? = null) =
+        controls.showStationPreview(call, fallback) {
+            startFollowStation(it)
+            reloadMap()
+        }
+    protected fun hideStationPreview() = controls.hideStationPreview()
     protected fun loadMapViewPosition() = controls.loadMapViewPosition()
     protected fun saveMapViewPosition(lat: Float, lon: Float, zoom: Float) = controls.saveMapViewPosition(lat, lon, zoom)
     protected fun updateCoordinateInfo(lat: Float, lon: Float) = controls.updateCoordinateInfo(lat, lon)

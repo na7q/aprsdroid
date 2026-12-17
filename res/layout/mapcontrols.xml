@@ -68,4 +68,5 @@
         android:scaleType="center"
         android:src="@drawable/map_recenter_icon" />
 </LinearLayout>
+<include layout="@layout/map_station_preview" />
 </merge>
