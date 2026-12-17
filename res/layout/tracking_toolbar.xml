@@ -5,19 +5,19 @@
     android:baselineAligned="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp">
 
     <TextView
         android:id="@+id/hub_rf_status"
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:background="?android:attr/selectableItemBackground"
-        android:drawablePadding="7dp"
+        android:drawablePadding="4dp"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:paddingStart="8dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:text="@string/hub_rf"
         android:textColor="#EDF2FA"
         android:textSize="14sp" />
@@ -27,11 +27,11 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:background="?android:attr/selectableItemBackground"
-        android:drawablePadding="7dp"
+        android:drawablePadding="4dp"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:paddingStart="8dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:text="@string/hub_aprs_is"
         android:textColor="#EDF2FA"
         android:textSize="14sp" />
@@ -44,11 +44,9 @@
         android:background="?android:attr/selectableItemBackground"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:paddingStart="10dp"
-        android:paddingEnd="8dp"
-        android:drawableEnd="@drawable/tracking_menu_expand"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:drawableEnd="@drawable/tracking_menu_compact"
         android:drawablePadding="4dp"
-        android:text="@string/tracking_menu"
-        android:textColor="#EDF2FA"
-        android:textSize="14sp" />
+        android:contentDescription="@string/tracking_menu" />
 </LinearLayout>

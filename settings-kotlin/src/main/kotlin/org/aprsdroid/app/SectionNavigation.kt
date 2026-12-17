@@ -1,6 +1,7 @@
 package org.aprsdroid.app
 
 import android.app.Activity
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -32,12 +33,18 @@ internal object SectionNavigation {
     fun setContent(activity: Activity, layout: Int, current: Int, ui: ActivityUi) {
         val content = activity.layoutInflater.inflate(layout, null)
         activity.setContentView(wrap(activity, content, current, ui))
+        installToolbar(activity, ui)
+    }
+
+    private fun installToolbar(activity: Activity, ui: ActivityUi) {
+        activity.window.statusBarColor = ContextCompat.getColor(activity, R.color.section_status_bar)
         activity.actionBar?.apply {
             setDisplayShowHomeEnabled(false)
             setDisplayHomeAsUpEnabled(false)
             setDisplayShowTitleEnabled(false)
+            setBackgroundDrawable(activity.getDrawable(R.drawable.section_toolbar_background))
         }
-        TrackingToolbar.install(activity, ui, compact = current == R.id.map)
+        TrackingToolbar.install(activity, ui)
     }
 
     fun attachSettingsNavigation(activity: Activity, ui: ActivityUi, mainSettings: Boolean) {
@@ -46,6 +53,7 @@ internal object SectionNavigation {
         container.removeView(content)
         container.addView(wrap(activity, content, R.id.preferences, ui, reselect = !mainSettings),
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (mainSettings) installToolbar(activity, ui)
     }
 
     private fun wrap(activity: Activity, content: View, current: Int, ui: ActivityUi,
@@ -80,7 +88,9 @@ internal object SectionNavigation {
                 setBackgroundResource(R.drawable.section_tab_background)
                 isSelected = selected
                 isFocusable = true
-                setOnClickListener { if (!selected || reselect) ui.openSection(destination.id) }
+                setOnClickListener {
+                    if (!selected || reselect) ui.openSection(destination.id, animate = false)
+                }
             }
             val item = if (destination.id == R.id.conversations) withUnreadBadge(tab) else tab
             bar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f).apply {

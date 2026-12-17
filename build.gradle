@@ -41,16 +41,15 @@ apply plugin: 'com.github.triplet.play'
 
 ext {
 	build_date = "${new Date().format('yyyy-MM-dd')}"
-	build_revision = "${grgit.describe()}"
+	build_revision = "2.0-rc1"
 	build_version = "APRSdroid ${build_revision} ${build_date}"
 }
 
 def versionCodeDate() {
-	if (project.hasProperty("RELEASE_MINOR")) {
-		return new Date().format("yyyyMMdd" + RELEASE_MINOR).toInteger()
-	} else {
-		return new Date().format("yyyyMMdd00").toInteger()
-	}
+	def minor = project.findProperty("RELEASE_MINOR") ?: "00"
+	def dateVersion = new Date().format("yyyyMMdd" + minor).toInteger()
+	// Keep release builds installable over the signed 2.0 RC1 already in testing.
+	return Math.max(dateVersion, 2026121711)
 }
 
 def mapsApiKey() {

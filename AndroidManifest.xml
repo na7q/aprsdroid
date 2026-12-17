@@ -85,7 +85,7 @@
 		android:alwaysRetainTaskState="true"
 		/>
 	<activity android:name=".PrefsAct" android:label="@string/app_prefs"
-		android:theme="@style/ModernSettingsTheme"
+		android:theme="@style/MainSettingsTheme"
 		android:parentActivityName=".HubActivity"
 		/>
 	<activity android:name=".BackendPrefs" android:label="@string/p__connection"

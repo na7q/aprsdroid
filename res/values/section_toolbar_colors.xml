@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="section_toolbar_charcoal">#15171B</color>
+    <color name="section_toolbar_divider">#25282D</color>
+    <color name="section_status_bar">#101114</color>
+</resources>

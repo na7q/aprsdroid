@@ -515,7 +515,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         )
         val options = sources.map { getString(it.first) }.toMutableList()
         if (MessageAvatars.photo(this, targetCall) != null) options.add(getString(R.string.msg_remove_contact_photo))
-        AlertDialog.Builder(this).setTitle(R.string.msg_contact_photo)
+        AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme).setTitle(R.string.msg_contact_photo)
             .setItems(options.toTypedArray()) { _, which ->
                 val source = sources.getOrNull(which)
                 if (source == null) {

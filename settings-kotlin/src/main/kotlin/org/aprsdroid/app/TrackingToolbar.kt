@@ -17,37 +17,24 @@ import org.aprsdroid.app.settings.R
 import kotlin.math.roundToInt
 
 internal object TrackingToolbar {
-    fun install(activity: Activity, ui: ActivityUi, compact: Boolean = false) {
+    fun install(activity: Activity, ui: ActivityUi) {
         val actionBar = activity.actionBar ?: return
-        actionBar.setCustomView(create(activity, ui, compact), ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        actionBar.setCustomView(create(activity, ui), ActionBar.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         actionBar.setDisplayShowCustomEnabled(true)
     }
 
     @Suppress("DEPRECATION")
-    private fun create(activity: Activity, ui: ActivityUi, compact: Boolean): View {
+    private fun create(activity: Activity, ui: ActivityUi): View {
         val bar = activity.layoutInflater.inflate(R.layout.tracking_toolbar, null)
         val rf = bar.findViewById<TextView>(R.id.hub_rf_status)
         val aprsIs = bar.findViewById<TextView>(R.id.hub_is_status)
         val tracking = bar.findViewById<TextView>(R.id.tracking_menu)
-        if (compact) {
-            val inset = (4 * activity.resources.displayMetrics.density).roundToInt()
-            bar.setPaddingRelative(inset, 0, inset, 0)
-            for (status in listOf(rf, aprsIs)) {
-                status.setPaddingRelative(inset, 0, inset, 0)
-                status.compoundDrawablePadding = inset
-            }
-            tracking.text = ""
-            tracking.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.tracking_menu_compact, 0)
-            tracking.setPaddingRelative(inset, 0, inset, 0)
-        }
-
         fun refresh() {
             val status = AprsService.hubStatus
             renderLink(rf, R.string.hub_rf, status.rf)
             renderLink(aprsIs, R.string.hub_aprs_is, status.aprsIs)
             val trackingColor = if (status.tracking) 0xff72d69a.toInt() else 0xffedf2fa.toInt()
-            tracking.setTextColor(trackingColor)
-            if (compact) tracking.compoundDrawablesRelative[2]?.mutate()?.setTint(trackingColor)
+            tracking.compoundDrawablesRelative[2]?.mutate()?.setTint(trackingColor)
             tracking.contentDescription = activity.getString(
                 if (status.tracking) R.string.tracking_menu_active else R.string.tracking_menu)
         }

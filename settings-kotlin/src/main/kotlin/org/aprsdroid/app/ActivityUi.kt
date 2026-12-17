@@ -263,18 +263,20 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         return true
     }
 
-    internal fun openSection(id: Int) {
-        when (id) {
-            R.id.hub -> reorder(HubActivity::class.java)
-            R.id.log -> reorder(LogActivity::class.java)
-            R.id.conversations -> reorder(ConversationsActivity::class.java)
-            R.id.map -> MapModes.startMap(activity, prefs, "")
-            R.id.preferences -> reorder(PrefsAct::class.java)
-        }
-    }
+    internal fun openSection(id: Int, animate: Boolean = true) {
+        val intent = when (id) {
+            R.id.hub -> Intent(activity, HubActivity::class.java)
+            R.id.log -> Intent(activity, LogActivity::class.java)
+            R.id.conversations -> Intent(activity, ConversationsActivity::class.java)
+            R.id.map -> MapModes.defaultMapMode(activity, prefs).intent(activity)
+            R.id.preferences -> Intent(activity, PrefsAct::class.java)
+            else -> return
+        }.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
-    private fun reorder(destination: Class<*>) {
-        activity.startActivity(Intent(activity, destination).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        // Each tab is a separate Activity, so a window animation would also move its bottom bar.
+        if (!animate) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        activity.startActivity(intent)
+        if (!animate) activity.overridePendingTransition(0, 0)
     }
 
     fun cursor(info: ContextMenu.ContextMenuInfo?): Cursor? {

@@ -27,8 +27,6 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        actionBar?.setDisplayShowTitleEnabled(false)
-        TrackingToolbar.install(this, settingsUi)
         findPreference("all_files_access")?.setOnPreferenceClickListener {
             openAllFilesAccessSettings()
             true
