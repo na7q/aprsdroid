@@ -187,6 +187,10 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         val status = view.findViewById<TextView>(R.id.liststatus)
         status.text = when (type) {
             Message.TYPE_OUT_NEW -> if (attempts == 0) context.getString(R.string.msg_queued)
+                else if (kind == MessageKind.GROUP) context.getString(R.string.msg_group_repeat_count,
+                    attempts - 1, cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_LIMIT)))
+                else if (kind == MessageKind.BULLETIN)
+                    context.getString(R.string.msg_broadcast_repeating)
                 else context.getString(R.string.msg_waiting_ack, attempts, retries)
             Message.TYPE_OUT_ACKED -> if (acknowledged) "" else context.getString(R.string.msg_sent)
             Message.TYPE_OUT_REJECTED -> context.getString(R.string.msg_rejected)

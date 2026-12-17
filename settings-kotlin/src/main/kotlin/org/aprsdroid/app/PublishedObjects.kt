@@ -69,3 +69,19 @@ internal class ObjectRepeatSchedule(val interval: Long, val endAt: Long, val sta
         return true
     }
 }
+
+internal class ObjectDecaySchedule(val intervalSeconds: Int, val repeats: Int, startAt: Long) {
+    var remaining = repeats
+        private set
+    var nextAt = startAt + decayDelayMillis(intervalSeconds, 1)
+        private set
+
+    fun defer(now: Long) {
+        nextAt = now + 15_000L
+    }
+
+    fun sent(now: Long) {
+        remaining--
+        if (remaining > 0) nextAt = now + decayDelayMillis(intervalSeconds, repeats - remaining + 1)
+    }
+}

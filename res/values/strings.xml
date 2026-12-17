@@ -179,6 +179,7 @@
 <string name="p_igating_entry">IGate</string>
 <string name="p_igating_enabled_summary">IGate Currently Enabled</string>
 <string name="p_igating_disabled_summary">IGate Currently Disabled</string>
+<string name="p_igating_requires_rf">Switch to an RF connection to enable IGate.</string>
 <string name="p_igating_preferences">IGate Settings</string>
 
 <string name="p_aprsistraffic_entry">Suppress APRS-IS Traffic Log</string>
@@ -731,4 +732,12 @@
     <string name="ble_phase_subscription">subscription</string>
     <string name="ble_phase_mtu">packet size negotiation</string>
     <string name="ble_phase_data">packet exchange</string>
+<string name="msg_repeat_mode">Repeat: %1$s</string>
+<string name="msg_stop_repeating">Stop repeating</string>
+<string name="msg_broadcast_send_once">Send once.</string>
+<string name="msg_repeat_duration_minutes">Repeat for (minutes)</string>
+<string name="msg_group_decay_help">The first repeat waits for the initial interval. Each following interval doubles until the repeat count is reached.</string>
+<string name="msg_repeat_values_invalid">Enter a positive interval and count or duration.</string>
+<string name="msg_group_repeat_count">Repeating · %1$d/%2$d</string>
+<string name="msg_broadcast_repeating">Sent · Repeating</string>
 </resources>

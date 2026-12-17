@@ -28,6 +28,8 @@
         <EditText android:id="@+id/object_comment" style="@style/MapObjectInput"
             android:hint="@string/map_object_comment" android:singleLine="true"
             android:maxLength="43" android:inputType="textCapSentences" />
+        <Button android:id="@+id/object_repeat" style="@style/MessageFilterButton"
+            android:layout_marginBottom="12dp" android:visibility="gone" />
         <Button android:id="@+id/object_publish" style="@style/MessageFilterButton"
             android:layout_gravity="end" android:text="@string/map_object_publish" />
     </LinearLayout>

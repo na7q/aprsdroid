@@ -137,6 +137,10 @@ class StorageDatabase(context: Context) :
         const val TEXT = "text"        // message text
         const val KIND = "is_group" // Direct and Group already use values 0 and 1 in v6.
         const val SENDER = "sender"
+        const val REPEAT_MODE = "repeat_mode"
+        const val REPEAT_INTERVAL = "repeat_interval"
+        const val REPEAT_LIMIT = "repeat_limit"
+        const val REPEAT_END = "repeat_end"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -178,6 +182,7 @@ class StorageDatabase(context: Context) :
         createVersionFourIndexes(db)
         addMessageUnreadColumn(db)
         addMessageGroupColumns(db)
+        addBroadcastRepeatColumns(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -191,6 +196,13 @@ class StorageDatabase(context: Context) :
         if (from < 4 && to >= 4) createVersionFourIndexes(db)
         if (from < 5 && to >= 5) addMessageUnreadColumn(db)
         if (from < 6 && to >= 6) addMessageGroupColumns(db)
+        if (from < 7 && to >= 7) addBroadcastRepeatColumns(db)
+    }
+
+    private fun addBroadcastRepeatColumns(db: SQLiteDatabase) {
+        for (column in listOf(Message.REPEAT_MODE, Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END)) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN $column INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     private fun addMessageGroupColumns(db: SQLiteDatabase) {
@@ -402,7 +414,7 @@ class StorageDatabase(context: Context) :
     }
 
     fun getMessages(call: String, kind: MessageKind): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS, "call = ? AND is_group = ?",
+        readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, "call = ? AND is_group = ?",
             arrayOf(call, kind.id.toString()),
             null, null, "_id ASC", null)
 
@@ -419,20 +431,33 @@ class StorageDatabase(context: Context) :
             "call = ? AND _id <= ? AND unread = 1 AND is_group = ?", arrayOf(call, throughId.toString(), kind.id.toString()))
 
     fun getPendingMessages(retries: Int): Cursor =
-        readableDatabase.query(Message.TABLE, Message.COLUMNS, "type = 2 and retrycnt <= ?",
+        readableDatabase.query(Message.TABLE, Message.COLUMNS + arrayOf(Message.REPEAT_MODE,
+            Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END),
+            "type = 2 AND (is_group != 0 OR retrycnt <= ?)",
             arrayOf(retries.toString()), null, null, "_id ASC", null)
 
-    fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind) {
+    internal fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind,
+                                      broadcastRepeat: BroadcastRepeat = BroadcastRepeat()) {
         val db = writableDatabase
         val timestamp = System.currentTimeMillis()
         db.beginTransaction()
         try {
+            if (kind == MessageKind.BULLETIN) {
+                db.execSQL("""UPDATE messages SET type = CASE WHEN retrycnt > 0 THEN 3 ELSE 5 END,
+                    repeat_mode = 0 WHERE call = ? AND is_group = ? AND type = 2""",
+                    arrayOf(call, kind.id.toString()))
+            }
             for (part in parts) {
                 addMessage(ContentValues().apply {
                     put(Message.TS, timestamp)
                     put(Message.RETRYCNT, 0)
                     put(Message.CALL, call)
                     put(Message.KIND, kind.id)
+                    if (kind != MessageKind.DIRECT) {
+                        put(Message.REPEAT_MODE, broadcastRepeat.mode.ordinal)
+                        put(Message.REPEAT_INTERVAL, broadcastRepeat.intervalSeconds)
+                        put(Message.REPEAT_LIMIT, broadcastRepeat.limit)
+                    }
                     if (assignIds && kind == MessageKind.DIRECT) put(Message.MSGID, createMsgId(call))
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
                     put(Message.TEXT, part)
@@ -461,6 +486,15 @@ class StorageDatabase(context: Context) :
         readableDatabase.query(Message.TABLE, arrayOf("MAX(CAST(msgid AS INTEGER))"),
             "call = ? AND type != ?", arrayOf(call, Message.TYPE_INCOMING.toString()),
             null, null, null, null).use { if (it.moveToFirst()) it.getInt(0) + 1 else 0 }
+
+    internal fun stopSessionBulletinRepeats() {
+        writableDatabase.update(Message.TABLE, ContentValues().apply {
+            put(Message.TYPE, Message.TYPE_OUT_ACKED)
+            put(Message.REPEAT_MODE, BroadcastRepeat.Mode.OFF.ordinal)
+        }, "type = ? AND is_group = ? AND retrycnt > 0 AND repeat_mode IN (?, ?)",
+            arrayOf(Message.TYPE_OUT_NEW.toString(), MessageKind.BULLETIN.id.toString(),
+                BroadcastRepeat.Mode.TEMP.ordinal.toString(), BroadcastRepeat.Mode.DECAY.ordinal.toString()))
+    }
 
     fun deleteMessages(call: String, kind: MessageKind = MessageKind.DIRECT) {
         writableDatabase.delete(Message.TABLE, "call = ? AND is_group = ?", arrayOf(call, kind.id.toString()))
@@ -502,7 +536,7 @@ class StorageDatabase(context: Context) :
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"
         private const val TABLE_INDEX = "CREATE INDEX idx_%1\$s_%2\$s ON %1\$s (%2\$s)"

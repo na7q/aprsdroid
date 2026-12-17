@@ -201,7 +201,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
     internal fun sortDialog() {
         val selected = if (prefs.getSortByHubDistance()) 0 else 1
         val modes = arrayOf<CharSequence>(activity.getString(R.string.sort_distance), activity.getString(R.string.sort_newest))
-        AlertDialog.Builder(activity).setTitle(R.string.p_sortby)
+        AlertDialog.Builder(activity, R.style.RoundedAlertDialogTheme).setTitle(R.string.p_sortby)
             .setSingleChoiceItems(modes, selected) { dialog, option ->
                 prefs.setBoolean("sort_by_hub_distance", option == 0)
                 updatedChoices()

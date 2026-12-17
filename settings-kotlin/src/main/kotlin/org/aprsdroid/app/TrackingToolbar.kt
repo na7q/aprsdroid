@@ -78,12 +78,12 @@ internal object TrackingToolbar {
     }
 
     @Suppress("DEPRECATION")
-    private fun observeStatus(view: View, refresh: () -> Unit) {
+    internal fun observeStatus(view: View, refresh: () -> Unit) {
         val context = view.context
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = refresh()
         }
-        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 val filter = IntentFilter(AprsService.HUB_STATUS_CHANGED)
                 if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -94,7 +94,9 @@ internal object TrackingToolbar {
             override fun onViewDetachedFromWindow(view: View) {
                 context.unregisterReceiver(receiver)
             }
-        })
+        }
+        view.addOnAttachStateChangeListener(listener)
+        if (view.isAttachedToWindow) listener.onViewAttachedToWindow(view)
     }
 
     private fun renderLink(view: TextView, label: Int, state: AprsService.LinkState) {

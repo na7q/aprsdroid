@@ -4,12 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import net.ab0oo.aprs.parser.APRSPacket
 import net.ab0oo.aprs.parser.MessagePacket
 import org.aprsdroid.app.StorageDatabase.Message
 
 class MessageService(private val host: PacketServiceHost, private val sender: Sender) {
     interface Sender {
+        fun canSendBroadcast(): Boolean
         fun send(message: MessagePacket)
     }
 
@@ -89,6 +91,44 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (retryCount >= maxRetries) 15_000L
         else (retryInterval * 1000 * (1 shl minOf(retryCount - 1, maxRetries - 1))).toLong()
 
+    private fun sendBroadcastMessage(cursor: Cursor): Long {
+        val rowId = cursor.getLong(0)
+        val attempts = cursor.getInt(Message.COLUMN_RETRYCNT)
+        val sentAt = cursor.getLong(Message.COLUMN_TS)
+        val repeat = BroadcastRepeat.read(cursor)
+        val now = System.currentTimeMillis()
+        var endAt = cursor.getLong(cursor.getColumnIndexOrThrow(Message.REPEAT_END))
+        if (repeat.finished(attempts) || (endAt > 0 && now >= endAt)) {
+            database.updateMessageType(rowId, Message.TYPE_OUT_ACKED)
+            notifyUpdated()
+            return Long.MAX_VALUE
+        }
+
+        val remaining = if (attempts == 0) 0L else sentAt + repeat.delay(attempts) - now
+        val timeLeft = if (endAt > 0) endAt - now else Long.MAX_VALUE
+        if (remaining > 0) return minOf(remaining, timeLeft)
+        if (!sender.canSendBroadcast()) return minOf(15_000L, timeLeft)
+
+        sender.send(MessagePacket(cursor.getString(Message.COLUMN_CALL), cursor.getString(Message.COLUMN_TEXT), ""))
+        val count = attempts + 1
+        if (attempts == 0 && repeat.mode == BroadcastRepeat.Mode.TEMP) endAt = now + repeat.limit * 60_000L
+        val complete = repeat.finished(count)
+        database.updateMessage(rowId, ContentValues().apply {
+            put(Message.RETRYCNT, count)
+            put(Message.TS, now)
+            put(Message.REPEAT_END, endAt)
+            if (complete) put(Message.TYPE, Message.TYPE_OUT_ACKED)
+        })
+        notifyUpdated()
+        return if (complete) Long.MAX_VALUE
+            else minOf(repeat.delay(count), if (endAt > 0) endAt - now else Long.MAX_VALUE)
+    }
+
+    fun stopTracking() {
+        stop()
+        database.stopSessionBulletinRepeats()
+    }
+
     fun stop() {
         host.handler.removeCallbacks(pendingSender)
     }
@@ -101,6 +141,11 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
                 val rowId = cursor.getLong(0)
                 val sentAt = cursor.getLong(Message.COLUMN_TS)
                 val retryCount = cursor.getInt(Message.COLUMN_RETRYCNT)
+                val kind = MessageKind.fromId(cursor.getInt(Message.COLUMN_KIND))
+                if (kind != MessageKind.DIRECT) {
+                    nextRun = minOf(nextRun, sendBroadcastMessage(cursor))
+                    continue
+                }
                 val remaining = sentAt + retryDelay(retryCount) - System.currentTimeMillis()
                 if (remaining > 0) {
                     if (retryCount < maxRetries) nextRun = minOf(nextRun, remaining)
@@ -131,3 +176,8 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         const val MESSAGE_ACTION = "org.aprsdroid.app.MESSAGE"
     }
 }
+
+
+// The first repeat uses the configured interval, and subsequent intervals double.
+internal fun decayDelayMillis(intervalSeconds: Int, repeat: Int): Long =
+    intervalSeconds.coerceAtLeast(1) * 1000L * (1L shl (repeat - 1).coerceIn(0, 20))

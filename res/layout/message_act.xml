@@ -20,15 +20,22 @@
     <LinearLayout android:id="@+id/message_recipient_row"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:visibility="gone">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="8dp">
-            <Button android:id="@+id/message_type_direct" style="@style/MessageFilterButton"
-                android:text="@string/msg_type_direct" />
-            <Button android:id="@+id/message_type_group" style="@style/MessageFilterButton"
-                android:text="@string/msg_type_group" />
-            <Button android:id="@+id/message_type_bulletin" style="@style/MessageFilterButton"
-                android:text="@string/msg_type_bulletin" />
-        </LinearLayout>
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:fillViewport="true" android:scrollbars="none">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="16dp" android:paddingEnd="12dp" android:paddingTop="8dp">
+                <Button android:id="@+id/message_type_direct" style="@style/MessageFilterButton"
+                    android:text="@string/msg_type_direct" />
+                <Button android:id="@+id/message_type_group" style="@style/MessageFilterButton"
+                    android:text="@string/msg_type_group" />
+                <Button android:id="@+id/message_type_bulletin" style="@style/MessageFilterButton"
+                    android:text="@string/msg_type_bulletin" />
+                <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <Button android:id="@+id/message_composer_repeat" style="@style/MessageFilterButton"
+                    android:layout_marginEnd="0dp" android:visibility="gone" />
+            </LinearLayout>
+        </HorizontalScrollView>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingStart="16dp" android:paddingEnd="12dp"

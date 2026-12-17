@@ -42,6 +42,7 @@ class MapObjectActivity : Activity(), LoadingIndicator {
     private val savedObjects by lazy { PublishedObjects(this) }
     private val showSaved get() = intent.getBooleanExtra(EXTRA_SHOW_SAVED, false)
     private var symbol = AprsObjectReport.DEFAULT_SYMBOL
+    private var draftRepeat = RepeatSelection(RepeatMode.OFF)
     private var publisher: AprsService.ObjectPublisher? = null
     private var bound = false
     private val objectsList by lazy { findViewById<SwipeActionList>(R.id.my_objects_list) }
@@ -99,6 +100,16 @@ class MapObjectActivity : Activity(), LoadingIndicator {
                 setOnClickListener { chooseNewLocation() }
             }
         }
+        if (entry == null) {
+            savedInstanceState?.getIntArray(DRAFT_REPEAT)?.let {
+                draftRepeat = RepeatSelection(RepeatMode.values()[it[0]], it[1], it[2], it[3] != 0)
+            }
+            findViewById<TextView>(R.id.object_repeat).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { showRepeatSettings(null) }
+            }
+            renderDraftRepeat()
+        }
         renderLocation()
         preview.setSymbol(symbol)
         findViewById<View>(R.id.object_choose_symbol).setOnClickListener { chooseSymbol() }
@@ -145,6 +156,8 @@ class MapObjectActivity : Activity(), LoadingIndicator {
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putString(SYMBOL, symbol)
+        state.putIntArray(DRAFT_REPEAT, intArrayOf(draftRepeat.mode.ordinal, draftRepeat.interval,
+            draftRepeat.limit, if (draftRepeat.customDecay) 1 else 0))
         state.putDouble(EXTRA_LAT, latitude)
         state.putDouble(EXTRA_LON, longitude)
     }
@@ -230,11 +243,13 @@ class MapObjectActivity : Activity(), LoadingIndicator {
     private fun repeatDisplay(entry: PublishedObject): RepeatDisplay {
         val status = publisher?.repeatStatus(entry)
         val interval = status?.intervalMinutes ?: savedObjects.permanentInterval(entry)
-        if (interval == 0) return RepeatDisplay(R.string.map_object_repeat_off, getString(R.string.map_object_manual_only))
+        if (interval == 0 && status?.decay == null) return RepeatDisplay(R.string.map_object_repeat_off, getString(R.string.map_object_manual_only))
         val temporary = status?.endsAt != null
         val cadence = resources.getQuantityString(R.plurals.map_object_minutes, interval, interval)
-        val mode = getString(if (temporary) R.string.map_object_mode_temporary else R.string.map_object_mode_permanent)
-        val lines = mutableListOf(getString(R.string.map_object_mode_cadence, mode, cadence))
+        val mode = getString(if (temporary) R.string.map_object_mode_temporary else R.string.map_object_mode_fixed)
+        val lines = mutableListOf(status?.decay?.let {
+            resources.getQuantityString(R.plurals.map_object_decay_remaining, it.remaining, it.remaining)
+        } ?: getString(R.string.map_object_mode_cadence, mode, cadence))
         val now = SystemClock.elapsedRealtime()
         if (status?.ready == true) status.nextAt?.let { lines += getString(R.string.map_object_next_send, clockTime(it, now)) }
         else if (!entry.owner.equals(ui.prefs.getCallSsid(), ignoreCase = true)) {
@@ -386,16 +401,28 @@ class MapObjectActivity : Activity(), LoadingIndicator {
 
     private enum class RepeatMode(val label: Int, val help: Int) {
         OFF(R.string.map_object_repeat_off, R.string.map_object_manual_only),
-        PERMANENT(R.string.map_object_mode_permanent, R.string.map_object_permanent_help),
-        TEMPORARY(R.string.map_object_mode_temporary, R.string.map_object_repeat_help)
+        FIXED(R.string.map_object_mode_fixed, R.string.map_object_fixed_help),
+        TEMPORARY(R.string.map_object_mode_temporary, R.string.map_object_repeat_help),
+        DECAY(R.string.map_object_mode_decay, R.string.map_object_decay_help)
     }
 
-    private fun showRepeatSettings(entry: PublishedObject) {
-        val status = publisher?.repeatStatus(entry)
-        val savedInterval = savedObjects.permanentInterval(entry)
+    private data class RepeatSelection(val mode: RepeatMode, val interval: Int = 0, val limit: Int = 0,
+                                       val customDecay: Boolean = false)
+
+    private fun renderDraftRepeat() {
+        findViewById<TextView>(R.id.object_repeat).text =
+            getString(R.string.map_object_composer_repeat, getString(draftRepeat.mode.label))
+    }
+
+    private fun showRepeatSettings(entry: PublishedObject?) {
+        val status = entry?.let { publisher?.repeatStatus(it) }
+        val savedInterval = entry?.let(savedObjects::permanentInterval) ?: 0
+        val draft = draftRepeat.takeIf { entry == null }
         val initialMode = when {
+            draft != null -> draft.mode
+            status?.decay != null -> RepeatMode.DECAY
             status?.endsAt != null -> RepeatMode.TEMPORARY
-            savedInterval > 0 -> RepeatMode.PERMANENT
+            savedInterval > 0 -> RepeatMode.FIXED
             else -> RepeatMode.OFF
         }
         var mode = initialMode
@@ -415,7 +442,7 @@ class MapObjectActivity : Activity(), LoadingIndicator {
                 val padding = (4 * resources.displayMetrics.density).toInt()
                 setPadding(padding, padding, padding, padding)
                 modeRow.addView(this, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { if (option != RepeatMode.TEMPORARY) marginEnd = padding })
+                    .apply { if (option != RepeatMode.DECAY) marginEnd = padding })
             }
         }
         val help = TextView(this).apply {
@@ -428,15 +455,59 @@ class MapObjectActivity : Activity(), LoadingIndicator {
         val durationForm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         form.addView(intervalForm)
         form.addView(durationForm)
-        val initialInterval = status?.intervalMinutes ?: savedInterval.takeIf { it > 0 } ?: 10
-        val initialDuration = status?.durationMinutes ?: 60
+        val initialInterval = draft?.takeIf { it.mode == RepeatMode.FIXED || it.mode == RepeatMode.TEMPORARY }?.interval
+            ?: status?.intervalMinutes?.takeIf { it > 0 } ?: savedInterval.takeIf { it > 0 } ?: 10
+        val initialDuration = draft?.takeIf { it.mode == RepeatMode.TEMPORARY }?.limit ?: status?.durationMinutes ?: 60
         val interval = addRepeatTime(intervalForm, R.string.map_object_repeat_interval,
             listOf(1, 5, 10, 15, 30, 60, 120), initialInterval)
         val duration = addRepeatTime(durationForm, R.string.map_object_repeat_duration, listOf(30, 60, 120), initialDuration)
+        val decayForm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        form.addView(decayForm)
+        val defaultSeconds = ui.prefs.getStringInt("p.retry", 30)
+        val defaultRepeats = ui.prefs.getStringInt("p.messaging", 7)
+        decayForm.addView(TextView(this).apply {
+            text = getString(R.string.map_object_decay_defaults, defaultSeconds, defaultRepeats)
+        })
+        val custom = android.widget.CheckBox(this).apply {
+            setText(R.string.map_object_decay_custom)
+            isChecked = draft?.customDecay ?: (status?.decay?.let { it.intervalSeconds != defaultSeconds || it.repeats != defaultRepeats } == true)
+        }
+        decayForm.addView(custom)
+        val customFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        decayForm.addView(customFields)
+        fun decayInput(label: Int, initial: Int): EditText {
+            val field = EditText(this).apply {
+                id = View.generateViewId()
+                inputType = InputType.TYPE_CLASS_NUMBER
+                isSingleLine = true
+                setBackgroundResource(R.drawable.message_search_background)
+                val inset = (14 * resources.displayMetrics.density).toInt()
+                setPaddingRelative(inset, paddingTop, inset, paddingBottom)
+                minHeight = (48 * resources.displayMetrics.density).toInt()
+                setText(initial.toString())
+            }
+            customFields.addView(TextView(this).apply {
+                setText(label)
+                labelFor = field.id
+            })
+            customFields.addView(field, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            return field
+        }
+        val customDraft = draft?.takeIf { it.mode == RepeatMode.DECAY && it.customDecay }
+        val decaySeconds = decayInput(R.string.map_object_decay_interval,
+            customDraft?.interval ?: status?.decay?.intervalSeconds ?: defaultSeconds)
+        val decayRepeats = decayInput(R.string.map_object_decay_count,
+            customDraft?.limit ?: status?.decay?.repeats ?: defaultRepeats)
+        customFields.visibility = if (custom.isChecked) View.VISIBLE else View.GONE
+        custom.setOnCheckedChangeListener { _, checked -> customFields.visibility = if (checked) View.VISIBLE else View.GONE }
+
         fun render() {
             for ((option, control) in options) control.isSelected = option == mode
             help.setText(mode.help)
-            intervalForm.visibility = if (mode == RepeatMode.OFF) View.GONE else View.VISIBLE
+            intervalForm.visibility = if (mode == RepeatMode.FIXED || mode == RepeatMode.TEMPORARY)
+                View.VISIBLE else View.GONE
+            decayForm.visibility = if (mode == RepeatMode.DECAY) View.VISIBLE else View.GONE
             durationForm.visibility = if (mode == RepeatMode.TEMPORARY) View.VISIBLE else View.GONE
         }
         modeRow.check(options.getValue(initialMode).id)
@@ -454,31 +525,61 @@ class MapObjectActivity : Activity(), LoadingIndicator {
             .setPositiveButton(R.string.map_object_save_changes, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (mode != RepeatMode.OFF && !checkObjectOwner(entry)) return@setOnClickListener
+            if (entry != null && mode != RepeatMode.OFF && !checkObjectOwner(entry)) return@setOnClickListener
             val minutes = interval()
             val total = duration()
-            val service = publisher
-            when (mode) {
-                RepeatMode.OFF -> {
-                    if (service != null) service.stopRepeat(entry) else savedObjects.setPermanentInterval(entry, 0)
-                }
-                RepeatMode.PERMANENT -> {
-                    if (mode != initialMode || minutes != initialInterval) {
-                        if (service != null) service.setPermanentRepeat(entry, minutes)
-                        else savedObjects.setPermanentInterval(entry, minutes)
-                    }
-                }
+            val selection = when (mode) {
+                RepeatMode.OFF -> RepeatSelection(mode)
+                RepeatMode.FIXED -> RepeatSelection(mode, minutes)
                 RepeatMode.TEMPORARY -> {
                     if (total <= minutes) {
                         Toast.makeText(this, R.string.map_object_duration_invalid, Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
-                    val unchanged = mode == initialMode && minutes == initialInterval && total == initialDuration &&
-                        service?.repeatStatus(entry)?.endsAt != null
-                    if (!unchanged && service?.startRepeat(entry, minutes, total) != true) {
-                        Toast.makeText(this, R.string.map_object_connection_needed, Toast.LENGTH_LONG).show()
+                    RepeatSelection(mode, minutes, total)
+                }
+                RepeatMode.DECAY -> {
+                    val seconds = if (custom.isChecked) decaySeconds.text.toString().toIntOrNull() else defaultSeconds
+                    val count = if (custom.isChecked) decayRepeats.text.toString().toIntOrNull() else defaultRepeats
+                    if (seconds == null || seconds <= 0 || count == null || count <= 0) {
+                        Toast.makeText(this, R.string.map_object_decay_invalid, Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
+                    RepeatSelection(mode, seconds, count, custom.isChecked)
+                }
+            }
+            if (entry == null) {
+                draftRepeat = selection
+                renderDraftRepeat()
+            } else {
+                val service = publisher
+                val applied = when (mode) {
+                    RepeatMode.OFF -> {
+                        if (service != null) service.stopRepeat(entry) else savedObjects.setPermanentInterval(entry, 0)
+                        true
+                    }
+                    RepeatMode.FIXED -> {
+                        if (mode != initialMode || minutes != initialInterval) {
+                            if (service != null) service.setPermanentRepeat(entry, minutes)
+                            else savedObjects.setPermanentInterval(entry, minutes)
+                        }
+                        true
+                    }
+                    RepeatMode.TEMPORARY -> {
+                        val unchanged = mode == initialMode && minutes == initialInterval && total == initialDuration &&
+                            service?.repeatStatus(entry)?.endsAt != null
+                        unchanged || service?.startRepeat(entry, minutes, total) == true
+                    }
+                    RepeatMode.DECAY -> {
+                        val unchanged = service?.repeatStatus(entry)?.decay?.let {
+                            it.intervalSeconds == selection.interval && it.repeats == selection.limit
+                        } == true
+                        unchanged || service?.startDecay(entry, selection.interval, selection.limit) == true
+                    }
+                }
+                if (!applied) {
+                    Toast.makeText(this, R.string.map_object_connection_needed, Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
                 }
             }
             refreshObjectRows()
@@ -536,10 +637,20 @@ class MapObjectActivity : Activity(), LoadingIndicator {
             finish()
             return
         }
-        if (publisher?.publish(objectName, lat, lon, symbol, objectComment) == true) {
-            Toast.makeText(this, R.string.map_object_submitted, Toast.LENGTH_SHORT).show()
-            finish()
-        } else Toast.makeText(this, R.string.map_object_connection_needed, Toast.LENGTH_LONG).show()
+        val service = publisher
+        val published = service?.publish(objectName, lat, lon, symbol, objectComment)
+        if (published == null) {
+            Toast.makeText(this, R.string.map_object_connection_needed, Toast.LENGTH_LONG).show()
+            return
+        }
+        when (draftRepeat.mode) {
+            RepeatMode.OFF -> service.stopRepeat(published)
+            RepeatMode.FIXED -> service.setPermanentRepeat(published, draftRepeat.interval)
+            RepeatMode.TEMPORARY -> service.startRepeat(published, draftRepeat.interval, draftRepeat.limit)
+            RepeatMode.DECAY -> service.startDecay(published, draftRepeat.interval, draftRepeat.limit)
+        }
+        Toast.makeText(this, R.string.map_object_submitted, Toast.LENGTH_SHORT).show()
+        finish()
     }
 
     internal companion object {
@@ -549,6 +660,7 @@ class MapObjectActivity : Activity(), LoadingIndicator {
         private const val REQUEST_OBJECT_LOCATION = 410
         private const val EXTRA_EDIT = "object.edit"
         private const val SYMBOL = "object.symbol"
+        private const val DRAFT_REPEAT = "object.repeat"
         private const val EXTRA_SHOW_SAVED = "object.show_saved"
 
         fun openSaved(context: Context) {

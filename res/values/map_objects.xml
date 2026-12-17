@@ -27,7 +27,7 @@
     <string name="map_object_duration_invalid">The duration must be longer than the repeat interval.</string>
     <string name="map_object_repeat_duration">Repeat for</string>
     <string name="map_object_repeat_help">Repeats until the timer ends or tracking stops.</string>
-    <string name="map_object_permanent_help">Repeats while tracking is active and resumes when tracking starts again.</string>
+    <string name="map_object_fixed_help">Repeats while tracking is active and resumes when tracking starts again.</string>
     <string name="map_object_edit">Edit Object</string>
     <string name="map_object_move">Change location</string>
     <string name="map_object_save_changes">Save changes</string>
@@ -37,12 +37,24 @@
         <item quantity="other">%d minutes</item>
     </plurals>
 
+    <string name="map_object_composer_repeat">Repeat: %1$s</string>
     <string name="map_object_repeat_settings">Repeat Settings</string>
     <string name="map_object_repeat_off">Off</string>
     <string name="map_object_repeat_active">Active</string>
     <string name="map_object_repeat_paused">Paused</string>
-    <string name="map_object_mode_permanent">Permanent</string>
-    <string name="map_object_mode_temporary">Temporary</string>
+    <string name="map_object_mode_fixed">Fixed</string>
+    <string name="map_object_mode_temporary">Temp</string>
+    <string name="map_object_mode_decay">Decay</string>
+    <string name="map_object_decay_help">The first repeat waits for the initial interval. Each following interval doubles. Repeats stop when the count is reached or tracking stops.</string>
+    <string name="map_object_decay_defaults">Messaging defaults: %1$d seconds, %2$d repeats</string>
+    <string name="map_object_decay_custom">Use custom decay settings</string>
+    <string name="map_object_decay_interval">Initial interval (seconds)</string>
+    <string name="map_object_decay_count">Number of repeats</string>
+    <string name="map_object_decay_invalid">Enter a positive interval and repeat count, or set them in Messaging Preferences.</string>
+    <plurals name="map_object_decay_remaining">
+        <item quantity="one">Decay · %d repeat left</item>
+        <item quantity="other">Decay · %d repeats left</item>
+    </plurals>
     <string name="map_object_manual_only">Manual sends only</string>
     <string name="map_object_mode_cadence">%1$s · Every %2$s</string>
     <string name="map_object_next_send">Next %1$s</string>

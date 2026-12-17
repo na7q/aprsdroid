@@ -591,6 +591,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val database by lazy { StorageDatabase.open(this) }
     private val messages by lazy { MessageListAdapter(this, prefs, targetCall, messageKind) }
     private var messageKind = MessageKind.DIRECT
+    private var broadcastRepeat = BroadcastRepeat()
     private val groupMessage get() = messageKind == MessageKind.GROUP
     private val bulletinMessage get() = messageKind == MessageKind.BULLETIN
     private val input by lazy {
@@ -606,6 +607,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val avatar by lazy { findViewById<ImageView>(R.id.message_contact_avatar) }
     private val packetLimit by lazy { resources.getInteger(R.integer.aprs_message_limit) }
     private val composing get() = targetCall.isEmpty()
+    private val repeatButton by lazy { findViewById<TextView>(R.id.message_composer_repeat) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -613,6 +615,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             ?: intent.getIntExtra(MessageKind.EXTRA,
                 if (intent.getBooleanExtra(MessageGroups.EXTRA_GROUP, false)) MessageKind.GROUP.id
                 else MessageKind.DIRECT.id))
+        broadcastRepeat = BroadcastRepeat.restore(savedInstanceState?.getIntArray("broadcast_repeat"))
         if (composing) {
             setContentView(R.layout.message_act)
             actionBar?.setDisplayShowHomeEnabled(false)
@@ -654,12 +657,21 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                 avatar.setBackgroundResource(R.drawable.new_chat_button_background)
                 avatar.contentDescription = getString(if (bulletinMessage) R.string.msg_type_bulletin
                     else R.string.msg_type_group)
-                if (bulletinMessage) findViewById<View>(R.id.buttonlayout).visibility = View.GONE
+                if (bulletinMessage && !MessageBulletins.isNumbered(targetCall)) {
+                    findViewById<View>(R.id.buttonlayout).visibility = View.GONE
+                }
             } else avatar.setOnClickListener { showContactPhotoOptions() }
             listView.setOnCreateContextMenuListener(this)
             onStartLoading()
             listAdapter = messages
         }
+        repeatButton.setOnClickListener {
+            showBroadcastRepeatSettings(this, prefs, broadcastRepeat, bulletinMessage) {
+                broadcastRepeat = it
+                renderBroadcastRepeat()
+            }
+        }
+        renderBroadcastRepeat()
         input.addTextChangedListener(this)
         afterTextChanged(input.text)
         input.setOnEditorActionListener { _, action, event ->
@@ -698,10 +710,13 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putInt(MessageKind.EXTRA, messageKind.id)
+        state.putIntArray("broadcast_repeat", broadcastRepeat.state())
     }
 
     private fun selectType(kind: MessageKind) {
+        if (kind != messageKind) broadcastRepeat = BroadcastRepeat()
         messageKind = kind
+        renderBroadcastRepeat()
         findViewById<View>(R.id.message_type_direct).isSelected = kind == MessageKind.DIRECT
         findViewById<View>(R.id.message_type_group).isSelected = groupMessage
         findViewById<View>(R.id.message_type_bulletin).isSelected = bulletinMessage
@@ -716,6 +731,13 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         })
         recipient.error = null
         afterTextChanged(input.text)
+    }
+
+    private fun renderBroadcastRepeat() {
+        repeatButton.apply {
+            visibility = if (composing && (groupMessage || bulletinMessage)) View.VISIBLE else View.GONE
+            text = getString(R.string.msg_repeat_mode, getString(broadcastRepeat.mode.label))
+        }
     }
 
     private fun setThreadTitle() {
@@ -829,7 +851,11 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             }
         }
         menu.setGroupVisible(R.id.msg_menu_out, !incoming)
-        menu.findItem(R.id.abort).isVisible = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_OUT_NEW
+        val pending = cursor.getInt(Message.COLUMN_TYPE) == Message.TYPE_OUT_NEW
+        menu.findItem(R.id.abort).isVisible = pending
+        if (bulletinMessage && pending && cursor.getInt(Message.COLUMN_RETRYCNT) > 0) {
+            menu.findItem(R.id.abort).setTitle(R.string.msg_stop_repeating)
+        }
         menu.setHeaderTitle(getString(if (incoming) R.string.msg_from else R.string.msg_to,
             cursor.getString(if (incoming && messageKind != MessageKind.DIRECT) Message.COLUMN_SENDER else Message.COLUMN_CALL)))
     }
@@ -842,13 +868,22 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             R.id.copy -> (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setText(cursor.getString(Message.COLUMN_TEXT))
             R.id.abort -> if (type == Message.TYPE_OUT_NEW) {
-                database.updateMessageType(id, Message.TYPE_OUT_ABORTED)
+                if (bulletinMessage && cursor.getInt(Message.COLUMN_RETRYCNT) > 0) {
+                    database.updateMessage(id, ContentValues().apply {
+                        put(Message.TYPE, Message.TYPE_OUT_ACKED)
+                        put(Message.REPEAT_MODE, BroadcastRepeat.Mode.OFF.ordinal)
+                    })
+                    sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
+                } else {
+                    database.updateMessageType(id, Message.TYPE_OUT_ABORTED)
+                }
                 sendBroadcast(AprsService.MSG_PRIV_INTENT)
             }
             R.id.resend -> if (type != Message.TYPE_INCOMING) {
                 database.updateMessage(id, ContentValues().apply {
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
                     put(Message.RETRYCNT, 0)
+                    if (messageKind != MessageKind.DIRECT) put(Message.REPEAT_END, 0)
                     put(Message.TS, System.currentTimeMillis())
                 })
                 sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
@@ -876,14 +911,16 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             return
         }
         if (bulletinMessage && !MessageBulletins.isNumbered(destination)) {
-            recipient.error = getString(R.string.msg_bulletin_invalid)
+            if (composing) recipient.error = getString(R.string.msg_bulletin_invalid)
             return
         }
         val parts = if (bulletinMessage) {
             if (text.toByteArray(Charsets.UTF_8).size > packetLimit) return
             listOf(text)
         } else MessagePacketParts.split(text, packetLimit)
-        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false), messageKind)
+        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false), messageKind, broadcastRepeat)
+        broadcastRepeat = BroadcastRepeat()
+        renderBroadcastRepeat()
         if (groupMessage && composing) {
             MessageGroups.save(prefs, MessageGroups.followed(prefs) + destination)
         }
