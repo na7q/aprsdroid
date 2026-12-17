@@ -291,7 +291,7 @@ class StorageDatabase(context: Context) :
         val wildcard = "$bareCall-%"
         return readableDatabase.query(Station.TABLE, Station.COLUMNS,
             "call = ? OR call LIKE ? OR origin = ? OR origin LIKE ?",
-            arrayOf(bareCall, wildcard, bareCall, wildcard), null, null, null, null)
+            arrayOf(bareCall, wildcard, bareCall, wildcard), null, null, "ts DESC, _id DESC", null)
     }
 
     internal fun getNeighbors(myCall: String, lat: Int, lon: Int, ts: Long, limit: String?,
