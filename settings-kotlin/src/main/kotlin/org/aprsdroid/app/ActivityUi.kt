@@ -2,17 +2,22 @@ package org.aprsdroid.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.app.ListActivity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.Cursor
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.AsyncTask
 import android.os.Build
 import android.view.ContextMenu
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.Toast
@@ -20,6 +25,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 import org.aprsdroid.app.StorageDatabase.Post
 import org.aprsdroid.app.StorageDatabase.Station
 import org.aprsdroid.app.settings.R
@@ -146,12 +152,26 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
     }
 
     fun aboutDialog() {
-        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
-        AlertDialog.Builder(activity).setTitle(activity.getString(R.string.ad_title, version))
-            .setView(activity.layoutInflater.inflate(R.layout.aboutview, null))
-            .setIcon(android.R.drawable.ic_dialog_info)
-            .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton(R.string.ad_homepage) { _, _ -> openUrl("https://aprsdroid.org/") }.show()
+        val dialog = Dialog(activity).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setContentView(R.layout.about_dialog)
+            setCanceledOnTouchOutside(true)
+        }
+        dialog.findViewById<View>(R.id.about_home_page).setOnClickListener {
+            dialog.dismiss()
+            openUrl("https://aprsdroid.org/")
+        }
+        dialog.findViewById<View>(R.id.about_done).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+        val metrics = activity.resources.displayMetrics
+        val margin = (16 * metrics.density).roundToInt()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(
+                minOf(metrics.widthPixels - 2 * margin, (520 * metrics.density).roundToInt()),
+                minOf((metrics.heightPixels * 0.84).roundToInt(), (740 * metrics.density).roundToInt())
+            )
+        }
     }
 
     private fun updatedChoices() {

@@ -344,7 +344,7 @@ class MapLibreAct : MapScreen() {
         }
     }
 
-    private fun offlineDialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+    private fun offlineDialog() = AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
 
     private fun downloadPanel(context: Context) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL

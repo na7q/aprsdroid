@@ -109,7 +109,7 @@ internal object TrackingToolbar {
         }, null, null, null)
         view.contentDescription = context.getString(R.string.hub_link_summary, name, detail)
         view.setOnClickListener {
-            AlertDialog.Builder(context).setTitle(name).setMessage(detail)
+            AlertDialog.Builder(context, R.style.RoundedAlertDialogTheme).setTitle(name).setMessage(detail)
                 .setPositiveButton(android.R.string.ok, null).show()
         }
     }

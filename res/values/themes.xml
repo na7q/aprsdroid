@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="DefaultTheme"
-	    parent="@android:style/Theme.Holo">
+    <style name="DarkPopupTheme" parent="@android:style/Theme.Holo">
+        <item name="android:popupMenuStyle">@style/RoundedPopupMenu</item>
+        <item name="android:actionOverflowMenuStyle">@style/RoundedPopupMenu</item>
+    </style>
+
+    <style name="DefaultTheme" parent="@style/DarkPopupTheme">
 	<item name="android:textColor">@android:color/white</item>
     </style>
     <style name="BlackBackgroundTheme" parent="@style/DefaultTheme">
@@ -24,6 +28,8 @@
     </style>
 
     <style name="ModernSettingsTheme" parent="@android:style/Theme.Material">
+        <item name="android:popupMenuStyle">@style/RoundedPopupMenu</item>
+        <item name="android:actionOverflowMenuStyle">@style/RoundedPopupMenu</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:colorAccent">#9BBEED</item>
@@ -32,10 +38,33 @@
         <item name="android:colorPrimaryDark">#101114</item>
     </style>
 
-    <style name="MapViewTheme"
-           parent="@android:style/Theme.Holo">
+    <style name="RoundedAlertDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/rounded_dialog_background</item>
+        <item name="android:colorBackground">#20242B</item>
+        <item name="android:colorAccent">#9BBEED</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/RoundedDialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/RoundedDialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/RoundedDialogButton</item>
+    </style>
+
+    <style name="RoundedDialogButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:background">@drawable/rounded_dialog_button_background</item>
+        <item name="android:textColor">#B8CEF0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <style name="MapViewTheme" parent="@style/DarkPopupTheme">
 	<item name="android:windowActionBarOverlay">false</item>
 	<item name="android:actionBarStyle">@style/Map.ActionBar</item>
+    </style>
+
+    <style name="RoundedPopupMenu" parent="@android:style/Widget.Holo.PopupMenu">
+        <item name="android:popupBackground">@drawable/rounded_popup_background</item>
+        <item name="android:popupElevation">8dp</item>
     </style>
 
     <style name="Map.ActionBar" parent="@android:style/Widget.Holo.ActionBar.Solid">
