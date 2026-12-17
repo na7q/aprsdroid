@@ -47,7 +47,7 @@ abstract class MessageCursorAdapter(
     }
 }
 
-class ConversationListAdapter(context: Context, private val swipeList: ConversationSwipeList,
+class ConversationListAdapter(context: Context, private val swipeList: SwipeActionList,
                               private val deleteThread: (String, MessageKind) -> Unit) : MessageCursorAdapter(context, R.layout.conversationview,
     arrayOf(Message.CALL, Message.TEXT), intArrayOf(R.id.call, R.id.message)) {
 

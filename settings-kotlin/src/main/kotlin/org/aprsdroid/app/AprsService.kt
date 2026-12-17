@@ -96,6 +96,7 @@ class AprsService : Service(), PacketServiceHost {
         when (intent.action) {
             SERVICE_STOP -> {
                 prefs.setBoolean("service_running", false)
+                clearObjectRepeats()
                 stopSelf()
                 return
             }
@@ -172,6 +173,7 @@ class AprsService : Service(), PacketServiceHost {
     private fun posterStarted() {
         if (!running) return
         primaryReady = true
+        restorePermanentObjectRepeats()
         publishHubStatus()
         Log.d(TAG, "onPosterStarted")
         val locationStatus = locationSource.start(singleShot)
@@ -183,9 +185,129 @@ class AprsService : Service(), PacketServiceHost {
         if (!igateRunning && prefs.isIgateEnabled()) startIgate()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    private val publishedObjects by lazy { PublishedObjects(this) }
+    private val objectPublisher by lazy { ObjectPublisher() }
+    private val objectRepeats = mutableMapOf<String, ObjectRepeatSchedule>()
+    private val objectRepeatTick = Runnable { repeatObjects() }
+
+    private fun canPublishObjects() = running && primaryReady && poster != null && !singleShot && link_error == 0
+
+    private fun sendObject(entry: PublishedObject): Boolean {
+        if (!canPublishObjects() || !entry.owner.equals(prefs.getCallSsid(), ignoreCase = true)) return false
+        val path = Digipeater.parseList(prefs.getString("digi_path", "WIDE1-1"), true)
+        val packet = try {
+            Parser.parseBody(entry.owner, version, path, entry.withTimestamp(System.currentTimeMillis()))
+        } catch (error: Exception) {
+            Log.w(TAG, "Cannot encode APRS object", error)
+            return false
+        }
+        sendPacket(packet)
+        sendIsPacket(packet.toString())
+        return true
+    }
+
+    private fun restorePermanentObjectRepeats() {
+        if (singleShot) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (entry in publishedObjects.list()) {
+            if (!entry.owner.equals(prefs.getCallSsid(), ignoreCase = true) || entry.key in objectRepeats) continue
+            val minutes = publishedObjects.permanentInterval(entry)
+            if (minutes > 0) objectRepeats[entry.key] = ObjectRepeatSchedule(minutes * 60_000L, Long.MAX_VALUE, now)
+        }
+        scheduleObjectRepeatTick()
+    }
+
+    private fun setObjectRepeat(entry: PublishedObject, intervalMinutes: Int, durationMinutes: Int?) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val endAt = durationMinutes?.let { now + it * 60_000L } ?: Long.MAX_VALUE
+        objectRepeats[entry.key] = ObjectRepeatSchedule(intervalMinutes * 60_000L, endAt, now)
+        scheduleObjectRepeatTick()
+    }
+
+    private fun scheduleObjectRepeatTick() {
+        handler.removeCallbacks(objectRepeatTick)
+        val next = objectRepeats.values.map { minOf(it.nextAt, it.endAt) }.min() ?: return
+        handler.postDelayed(objectRepeatTick, (next - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+    }
+
+    private fun repeatObjects() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val iterator = objectRepeats.iterator()
+        while (iterator.hasNext()) {
+            val (key, repeat) = iterator.next()
+            if (now >= repeat.endAt) iterator.remove()
+            else if (repeat.advance(now)) {
+                val entry = publishedObjects.read(key)
+                if (entry == null) iterator.remove() else sendObject(entry)
+            }
+        }
+        scheduleObjectRepeatTick()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? =
+        if (intent?.action == OBJECT_PUBLISH_BIND) objectPublisher else null
+
+    internal inner class ObjectPublisher : android.os.Binder() {
+        fun publish(name: String, latitude: Double, longitude: Double, symbol: String, comment: String): Boolean {
+            val body = AprsObjectReport.encode(name, latitude, longitude, symbol, comment, System.currentTimeMillis())
+            val entry = PublishedObject(prefs.getCallSsid(), name, body)
+            if (!sendObject(entry)) return false
+            if (publishedObjects.read(entry.key) == null && objectRepeats.remove(entry.key) != null) {
+                scheduleObjectRepeatTick()
+            }
+            publishedObjects.save(entry)
+            return true
+        }
+
+        fun resend(entry: PublishedObject): Boolean = publishedObjects.read(entry.key)?.let(::sendObject) ?: false
+
+        fun startRepeat(entry: PublishedObject, intervalMinutes: Int, durationMinutes: Int): Boolean {
+            if (!canPublishObjects() || !entry.owner.equals(prefs.getCallSsid(), ignoreCase = true)) return false
+            require(intervalMinutes > 0 && durationMinutes > intervalMinutes)
+            publishedObjects.setPermanentInterval(entry, 0)
+            setObjectRepeat(entry, intervalMinutes, durationMinutes)
+            return true
+        }
+
+        fun setPermanentRepeat(entry: PublishedObject, intervalMinutes: Int) {
+            require(intervalMinutes > 0)
+            publishedObjects.setPermanentInterval(entry, intervalMinutes)
+            if (running && primaryReady && !singleShot) setObjectRepeat(entry, intervalMinutes, null)
+        }
+
+        fun repeatStatus(entry: PublishedObject): ObjectRepeatStatus? {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val repeat = objectRepeats[entry.key]?.takeIf { now < it.endAt } ?: return null
+            return ObjectRepeatStatus(
+                intervalMinutes = (repeat.interval / 60_000L).toInt(),
+                durationMinutes = if (repeat.endAt == Long.MAX_VALUE) null
+                    else ((repeat.endAt - repeat.startAt) / 60_000L).toInt(),
+                nextAt = repeat.nextAt.takeIf { it < repeat.endAt },
+                endsAt = repeat.endAt.takeIf { it != Long.MAX_VALUE },
+                ready = canPublishObjects() && entry.owner.equals(prefs.getCallSsid(), ignoreCase = true)
+            )
+        }
+
+        fun delete(entry: PublishedObject) {
+            objectRepeats.remove(entry.key)
+            publishedObjects.delete(entry)
+            scheduleObjectRepeatTick()
+        }
+
+        fun stopRepeat(entry: PublishedObject) {
+            publishedObjects.setPermanentInterval(entry, 0)
+            objectRepeats.remove(entry.key)
+            scheduleObjectRepeatTick()
+        }
+    }
+
+    private fun clearObjectRepeats() {
+        handler.removeCallbacks(objectRepeatTick)
+        objectRepeats.clear()
+    }
 
     override fun onDestroy() {
+        clearObjectRepeats()
         val previous = poster
         running = false
         link_error = 0
@@ -425,6 +547,14 @@ class AprsService : Service(), PacketServiceHost {
         handler.post { if (running && poster != null) publishHubStatus() }
     }
 
+    internal data class ObjectRepeatStatus(
+        val intervalMinutes: Int,
+        val durationMinutes: Int?,
+        val nextAt: Long?,
+        val endsAt: Long?,
+        val ready: Boolean
+    )
+
     internal enum class LinkState { OFF, CONNECTING, READY, SEND_ONLY }
 
     internal data class HubStatus(
@@ -446,6 +576,7 @@ class AprsService : Service(), PacketServiceHost {
         const val SERVICE = "$PACKAGE.SERVICE"
         const val SERVICE_ONCE = "$PACKAGE.ONCE"
         const val SERVICE_SEND_PACKET = "$PACKAGE.SEND_PACKET"
+        internal const val OBJECT_PUBLISH_BIND = "$PACKAGE.OBJECT_PUBLISH_BIND"
         const val SERVICE_FREQUENCY = "$PACKAGE.FREQUENCY"
         const val SERVICE_STOP = "$PACKAGE.SERVICE_STOP"
         const val SERVICE_STARTED = "$PACKAGE.SERVICE_STARTED"

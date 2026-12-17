@@ -11,7 +11,7 @@ import android.widget.ListView
 import org.aprsdroid.app.settings.R
 import kotlin.math.abs
 
-class ConversationSwipeList(context: Context, attrs: AttributeSet) : ListView(context, attrs) {
+class SwipeActionList(context: Context, attrs: AttributeSet) : ListView(context, attrs) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var openedId = INVALID_ROW_ID
     private var touchedId = INVALID_ROW_ID
@@ -39,7 +39,7 @@ class ConversationSwipeList(context: Context, attrs: AttributeSet) : ListView(co
     }
 
     private fun updateComposeButtonClearance() {
-        val compose = (parent as View).findViewById<View>(R.id.new_conversation)
+        val compose = (parent as View).findViewById<View>(R.id.new_conversation) ?: return
         val last = if (count > 0 && lastVisiblePosition == count - 1) getChildAt(childCount - 1) else null
         // The compose button and list share a parent, so compare their vertical bounds there.
         val overlapping = last?.takeIf {
@@ -79,6 +79,14 @@ class ConversationSwipeList(context: Context, attrs: AttributeSet) : ListView(co
     }
 
     internal fun closeSwipe() = reveal(INVALID_ROW_ID)
+
+    internal fun resetSwipe() {
+        openedId = INVALID_ROW_ID
+        touchedId = INVALID_ROW_ID
+        tracking = false
+        swiping = false
+        for (index in 0 until childCount) showAction(getChildAt(index), open = false, animate = false)
+    }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

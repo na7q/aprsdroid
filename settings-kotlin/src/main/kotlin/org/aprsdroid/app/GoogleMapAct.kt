@@ -43,6 +43,9 @@ class GoogleMapAct : MapScreen() {
             loadMapViewPosition()
             setMapMode(MapModes.defaultMapMode(this, prefs))
             ready.setOnMarkerClickListener { marker ->
+                if (placeObjectAt(marker.position.latitude, marker.position.longitude)) {
+                    return@setOnMarkerClickListener true
+                }
                 val station = marker.tag as? Station
                 if (station == null) false else if (isCoordinateChooser) {
                     startFollowStation(station.call)
@@ -52,8 +55,14 @@ class GoogleMapAct : MapScreen() {
                     true
                 }
             }
-            ready.setOnMapClickListener { hideStationPreview() }
-            ready.setOnInfoWindowClickListener { marker -> (marker.tag as? Station)?.let { ui.openDetails(it.call) } }
+            ready.setOnMapClickListener { point ->
+                if (!placeObjectAt(point.latitude, point.longitude)) hideStationPreview()
+            }
+            ready.setOnInfoWindowClickListener { marker ->
+                if (!placeObjectAt(marker.position.latitude, marker.position.longitude)) {
+                    (marker.tag as? Station)?.let { ui.openDetails(it.call) }
+                }
+            }
             ready.setOnCameraMoveListener { updateCamera(ready) }
             ready.uiSettings.isCompassEnabled = isCoordinateChooser
             ready.uiSettings.isZoomControlsEnabled = true
@@ -114,6 +123,8 @@ class GoogleMapAct : MapScreen() {
             firstLoad = false
         } else map?.animateCamera(CameraUpdateFactory.newLatLng(marker.position))
     }
+    override fun isMapReady() = map != null
+
     override fun resetNorth() {
         val ready = map ?: return
         val camera = com.google.android.gms.maps.model.CameraPosition.Builder(ready.cameraPosition).bearing(0f).build()

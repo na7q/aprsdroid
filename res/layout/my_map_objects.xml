@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="@android:color/black">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp" android:paddingStart="4dp"
+        android:text="@string/map_my_objects" android:textColor="#E7EFFA" android:textSize="22sp" />
+    <org.aprsdroid.app.SwipeActionList android:id="@+id/my_objects_list" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:descendantFocusability="blocksDescendants"
+        android:background="@drawable/section_feed_background" android:clipToOutline="true"
+        android:divider="#353B46" android:dividerHeight="1dp" android:overScrollMode="never" />
+    <TextView android:id="@+id/my_objects_empty" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:gravity="center" android:textColor="#B4BECF"
+        android:text="@string/map_my_objects_empty" android:visibility="gone" />
+</LinearLayout>

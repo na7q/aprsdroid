@@ -4,6 +4,10 @@
         android:icon="@drawable/map_download_icon"
         android:showAsAction="always"
         android:visible="false" />
+    <item android:id="@+id/map_my_objects"
+        android:title="@string/map_my_objects"
+        android:showAsAction="never"
+        android:visible="false" />
     <item android:id="@+id/age"
         android:title="@string/age"
         android:alphabeticShortcut="a"
@@ -13,4 +17,9 @@
         android:alphabeticShortcut="o"
         android:icon="@drawable/map_layers_icon"
         android:showAsAction="always" />
+    <item android:id="@+id/map_add_object"
+        android:title="@string/map_object_create"
+        android:icon="@drawable/map_add_object_icon"
+        android:showAsAction="always"
+        android:visible="false" />
 </menu>

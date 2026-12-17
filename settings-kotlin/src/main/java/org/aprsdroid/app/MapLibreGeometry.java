@@ -26,8 +26,13 @@ final class MapLibreGeometry {
 
     private MapLibreGeometry() {}
 
-    static void setTapListeners(MapLibreMap map, ScreenTap shortTap, ScreenTap longTap) {
-        map.addOnMapClickListener(point -> shortTap.select(map.getProjection().toScreenLocation(point)));
+    interface LocationTap {
+        boolean select(double latitude, double longitude);
+    }
+
+    static void setTapListeners(MapLibreMap map, LocationTap locationTap, ScreenTap shortTap, ScreenTap longTap) {
+        map.addOnMapClickListener(point -> locationTap.select(point.getLatitude(), point.getLongitude())
+            || shortTap.select(map.getProjection().toScreenLocation(point)));
         map.addOnMapLongClickListener(point -> longTap.select(map.getProjection().toScreenLocation(point)));
     }
 

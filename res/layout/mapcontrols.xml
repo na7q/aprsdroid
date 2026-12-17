@@ -69,4 +69,33 @@
         android:src="@drawable/map_recenter_icon" />
 </LinearLayout>
 <include layout="@layout/map_station_preview" />
+<LinearLayout
+    android:id="@+id/map_object_pick_prompt"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|center_horizontal"
+    android:layout_marginTop="12dp"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:background="@drawable/section_feed_background"
+    android:elevation="6dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:visibility="gone">
+    <TextView
+        android:id="@+id/map_object_pick_hint"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:text="@string/map_object_pick_hint"
+        android:textColor="#E4EAF3" />
+    <Button
+        android:id="@+id/map_object_pick_cancel"
+        style="@style/MessageFilterButton"
+        android:layout_marginStart="8dp"
+        android:text="@android:string/cancel" />
+</LinearLayout>
 </merge>

@@ -118,11 +118,11 @@ class MapLibreAct : MapScreen() {
                     reloadMap()
                 }
             }
-            MapLibreGeometry.setTapListeners(ready, { point ->
+            MapLibreGeometry.setTapListeners(ready, ::placeObjectAt, { point ->
                 val selected = selectStation(point) { showStationPreview(it) }
                 if (!selected) hideStationPreview()
                 selected
-            }, { point -> selectStation(point, ui::openDetails) })
+            }, { point -> pickingObjectLocation || selectStation(point, ui::openDetails) })
             reloadBasemap()
             startLoading()
         }
@@ -686,6 +686,8 @@ class MapLibreAct : MapScreen() {
             }
         }
     }
+
+    override fun isMapReady() = map != null
 
     override fun resetNorth() {
         map?.let(MapLibreGeometry::resetNorth)

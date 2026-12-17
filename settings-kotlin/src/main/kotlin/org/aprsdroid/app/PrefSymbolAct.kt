@@ -71,7 +71,7 @@ class PrefSymbolAct : Activity(), TextWatcher {
     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
     override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
 
-    private class SymbolAdapter(private val context: Context) : BaseAdapter() {
+    internal class SymbolAdapter(private val context: Context) : BaseAdapter() {
         override fun getCount() = 190
         override fun getItem(position: Int): String = "/\\"[position / 95].toString() +
             ('!' + position % 95)

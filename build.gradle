@@ -41,15 +41,15 @@ apply plugin: 'com.github.triplet.play'
 
 ext {
 	build_date = "${new Date().format('yyyy-MM-dd')}"
-	build_revision = "2.0-rc1"
+	build_revision = "2.0-rc1.1"
 	build_version = "APRSdroid ${build_revision} ${build_date}"
 }
 
 def versionCodeDate() {
 	def minor = project.findProperty("RELEASE_MINOR") ?: "00"
 	def dateVersion = new Date().format("yyyyMMdd" + minor).toInteger()
-	// Keep release builds installable over the signed 2.0 RC1 already in testing.
-	return Math.max(dateVersion, 2026121717)
+	// Keep release builds installable over earlier signed 2.0 test builds.
+	return Math.max(dateVersion, 2026121733)
 }
 
 def mapsApiKey() {

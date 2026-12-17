@@ -149,6 +149,10 @@
 		android:configChanges="orientation|keyboardHidden|screenSize"
 		android:theme="@style/MapViewTheme" >
 	</activity>
+    <activity android:name=".MapObjectActivity"
+        android:label="@string/map_object_create"
+        android:exported="false"
+        android:theme="@style/SectionHeaderTheme" />
 	<activity android:name=".MapLibreAct" android:label="@string/sta_map"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"

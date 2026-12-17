@@ -374,7 +374,7 @@ class StationActivity : StationHelper(R.string.app_sta) {
 }
 
 class ConversationsActivity : LoadingListActivity(R.id.conversations) {
-    private val swipeList get() = listView as ConversationSwipeList
+    private val swipeList get() = listView as SwipeActionList
     private val conversations by lazy { ConversationListAdapter(this, swipeList, ::confirmDeleteThread) }
     private var search: EditText? = null
     private var filterIndex = 0
@@ -504,6 +504,11 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     override fun onResume() {
         super.onResume()
         conversations.reload()
+    }
+
+    override fun onPause() {
+        swipeList.resetSwipe()
+        super.onPause()
     }
 
     override fun onDestroy() {

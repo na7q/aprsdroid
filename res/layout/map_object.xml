@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/black" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="16dp" android:focusableInTouchMode="true">
+        <TextView android:id="@+id/object_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/map_object_create" android:textColor="#E7EFFA" android:textSize="22sp"
+            android:layout_marginBottom="16dp" />
+        <EditText android:id="@+id/object_name" style="@style/MapObjectInput"
+            android:hint="@string/map_object_name" android:singleLine="true"
+            android:inputType="textCapCharacters" android:maxLength="9" />
+        <TextView android:id="@+id/object_location"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:textColor="#B4BECF" />
+        <Button android:id="@+id/object_move" style="@style/MessageFilterButton"
+            android:layout_marginBottom="12dp" android:text="@string/map_object_move"
+            android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal" android:layout_marginBottom="12dp">
+            <org.aprsdroid.app.SymbolView android:id="@+id/object_symbol"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_marginEnd="8dp" android:importantForAccessibility="no"
+                android:background="@drawable/section_feed_action_background" />
+            <Button android:id="@+id/object_choose_symbol" style="@style/MessageFilterButton"
+                android:text="@string/map_object_choose_symbol" />
+        </LinearLayout>
+        <EditText android:id="@+id/object_comment" style="@style/MapObjectInput"
+            android:hint="@string/map_object_comment" android:singleLine="true"
+            android:maxLength="43" android:inputType="textCapSentences" />
+        <Button android:id="@+id/object_publish" style="@style/MessageFilterButton"
+            android:layout_gravity="end" android:text="@string/map_object_publish" />
+    </LinearLayout>
+</ScrollView>

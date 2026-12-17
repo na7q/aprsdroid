@@ -381,6 +381,10 @@ class StorageDatabase(context: Context) :
         getPosts("message LIKE ? OR message LIKE ? OR message LIKE ?",
             arrayOf("$call%", "%;$call%", "%)$call%"), limit)
 
+    fun getSentObjectReports(): Cursor =
+        readableDatabase.query(Post.TABLE, arrayOf(Post.MESSAGE), "type = ? AND message LIKE ?",
+            arrayOf(Post.TYPE_POST.toString(), "%:;%"), null, null, "_id DESC")
+
     fun getExportPosts(call: String?): Cursor {
         val types = "type in (0, 3, 5, 6)"
         val selection = if (call == null) types else "$types and message LIKE ?"

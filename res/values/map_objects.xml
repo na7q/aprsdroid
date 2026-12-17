@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_object_create">Create APRS object</string>
+    <string name="map_object_wait_for_map">Wait for the map to finish loading.</string>
+    <string name="map_object_name">Object name</string>
+    <string name="map_object_pick_hint">Tap the map to place the object.</string>
+    <string name="map_object_pick_cancel">Cancel object placement</string>
+    <string name="map_object_selected_location">Location: %1$.5f, %2$.5f</string>
+    <string name="map_object_choose_symbol">Choose symbol</string>
+    <string name="map_object_comment">Comment (optional)</string>
+    <string name="map_object_publish">Publish object</string>
+    <string name="map_object_name_invalid">Enter a name of 1–9 printable ASCII characters.</string>
+    <string name="map_object_location_invalid">Go back and select a location on the map.</string>
+    <string name="map_object_comment_invalid">Use up to 43 printable ASCII characters.</string>
+    <string name="map_object_connection_needed">Start tracking from the map and wait for the connection before publishing.</string>
+    <string name="map_object_submitted">Object submitted for transmission</string>
+
+    <string name="map_my_objects">My Objects</string>
+    <string name="map_my_objects_empty">No published objects yet</string>
+    <string name="map_object_saved_row">%1$s · %2$s</string>
+    <string name="map_object_owner_required">Use %1$s as your station callsign and SSID to send this object again.</string>
+    <string name="map_object_resend">Resend Now</string>
+    <string name="map_object_repeat_interval">Send every</string>
+    <string name="map_object_custom_time">Custom</string>
+    <string name="map_object_custom_minutes">Minutes</string>
+    <string name="map_object_custom_time_invalid">Enter a positive whole number of minutes.</string>
+    <string name="map_object_duration_invalid">The duration must be longer than the repeat interval.</string>
+    <string name="map_object_repeat_duration">Repeat for</string>
+    <string name="map_object_repeat_help">Repeats until the timer ends or tracking stops.</string>
+    <string name="map_object_permanent_help">Repeats while tracking is active and resumes when tracking starts again.</string>
+    <string name="map_object_edit">Edit Object</string>
+    <string name="map_object_move">Change location</string>
+    <string name="map_object_save_changes">Save changes</string>
+    <string name="map_object_changes_saved">Object changes saved</string>
+    <plurals name="map_object_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+
+    <string name="map_object_repeat_settings">Repeat Settings</string>
+    <string name="map_object_repeat_off">Off</string>
+    <string name="map_object_repeat_active">Active</string>
+    <string name="map_object_repeat_paused">Paused</string>
+    <string name="map_object_mode_permanent">Permanent</string>
+    <string name="map_object_mode_temporary">Temporary</string>
+    <string name="map_object_manual_only">Manual sends only</string>
+    <string name="map_object_mode_cadence">%1$s · Every %2$s</string>
+    <string name="map_object_next_send">Next %1$s</string>
+    <string name="map_object_ends_at">Ends %1$s</string>
+    <string name="map_object_waiting_to_repeat">Waiting for an active connection</string>
+
+    <string name="map_object_delete">Delete Object</string>
+    <string name="map_object_delete_confirm">Remove %1$s from My Objects and stop its repeats?</string>
+
+    <style name="MapObjectInput">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:background">@drawable/message_search_background</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColorHint">#B4BECF</item>
+    </style>
+</resources>

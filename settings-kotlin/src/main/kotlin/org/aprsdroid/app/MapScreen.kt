@@ -30,6 +30,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import org.aprsdroid.app.settings.R
 
 import org.aprsdroid.app.StorageDatabase.Position
@@ -46,6 +47,7 @@ internal class MapControllerUi(
         fun loadMapViewPosition(lat: Float, lon: Float, zoom: Float)
         fun setMapMode(mode: MapMode)
         fun resetNorth()
+        fun isMapReady(): Boolean
         fun centerMap(lat: Double, lon: Double)
     }
     val ui = ActivityUi(activity, callbacks)
@@ -55,11 +57,15 @@ internal class MapControllerUi(
     var targetcall = ""
     var showObjects = false
     val isCoordinateChooser get() = activity.callingActivity != null
+    private val isObjectLocationChooser get() =
+        isCoordinateChooser && activity.intent.getBooleanExtra(MapObjectActivity.PICK_OBJECT_LOCATION, false)
     val accept by lazy { activity.findViewById<Button>(R.id.accept) }
     private val infoText by lazy { activity.findViewById<TextView>(R.id.info) }
     private val resultIntent = Intent()
     private var listening = false
     private var destroyed = false
+    var pickingObjectLocation = false
+        private set
     private var mapStations = emptyList<Station>()
     private var previewStation: Station? = null
     private var previewPacket: MapStationPacket? = null
@@ -96,11 +102,14 @@ internal class MapControllerUi(
     }
 
     fun onResume() {
-        val visibility = if (isCoordinateChooser) View.VISIBLE else View.INVISIBLE
+        val visibility = if (isCoordinateChooser && !isObjectLocationChooser) View.VISIBLE else View.INVISIBLE
         activity.findViewById<View>(R.id.crosshair).visibility = visibility
         infoText.visibility = visibility
         accept.visibility = visibility
-        if (isCoordinateChooser) {
+        if (isObjectLocationChooser) {
+            setObjectPlacement(true)
+            activity.findViewById<View>(R.id.map_object_pick_cancel).setOnClickListener { activity.finish() }
+        } else if (isCoordinateChooser) {
             accept.setText(activity.intent.getIntExtra("info", 0))
             accept.setOnClickListener { acceptCoordinates() }
             accept.isEnabled = false
@@ -109,9 +118,41 @@ internal class MapControllerUi(
             activity.findViewById<View>(R.id.map_floating_controls)?.visibility = View.VISIBLE
             activity.findViewById<View>(R.id.map_north)?.setOnClickListener { callbacks.resetNorth() }
             activity.findViewById<View>(R.id.map_recenter)?.setOnClickListener { recenter() }
+            activity.findViewById<View>(R.id.map_object_pick_cancel).setOnClickListener { cancelObjectPlacement() }
             refreshFollowControl()
         }
-        ui.keyboardNavDialog(isCoordinateChooser)
+        if (!isObjectLocationChooser) ui.keyboardNavDialog(isCoordinateChooser)
+    }
+
+    private fun setObjectPlacement(enabled: Boolean) {
+        pickingObjectLocation = enabled
+        activity.findViewById<View>(R.id.map_object_pick_prompt).visibility =
+            if (enabled) View.VISIBLE else View.GONE
+        if (!isCoordinateChooser) activity.invalidateOptionsMenu()
+    }
+
+    fun cancelObjectPlacement(): Boolean {
+        if (!pickingObjectLocation) return false
+        setObjectPlacement(false)
+        return true
+    }
+
+    fun placeObjectAt(latitude: Double, longitude: Double): Boolean {
+        if (!cancelObjectPlacement()) return false
+        // MapLibre can report longitudes outside ±180 when viewing a repeated world.
+        val wrapped = if (longitude in -180.0..180.0) longitude
+            else ((longitude % 360.0 + 540.0) % 360.0) - 180.0
+        if (isObjectLocationChooser) {
+            activity.setResult(Activity.RESULT_OK, Intent().putExtra(MapObjectActivity.EXTRA_LAT, latitude)
+                .putExtra(MapObjectActivity.EXTRA_LON, wrapped))
+            activity.finish()
+        } else MapObjectActivity.open(activity, latitude, wrapped)
+        return true
+    }
+
+    fun handleBack(): Boolean {
+        if (isObjectLocationChooser) return false
+        return cancelObjectPlacement()
     }
 
     fun acceptCoordinates() {
@@ -125,7 +166,11 @@ internal class MapControllerUi(
         menu.findItem(R.id.map).isVisible = false
         menu.findItem(R.id.startstopbtn).isVisible = false
         menu.findItem(R.id.singlebtn).isVisible = false
-        if (!isCoordinateChooser) TrackingToolbar.addTrackingAction(activity, menu, ui)
+        if (!isCoordinateChooser) {
+            menu.findItem(R.id.map_my_objects).isVisible = true
+            menu.findItem(R.id.map_add_object).isVisible = true
+            TrackingToolbar.addTrackingAction(activity, menu, ui)
+        }
         if (isCoordinateChooser) for (index in 0 until menu.size()) menu.getItem(index).isVisible = false
         return true
     }
@@ -133,6 +178,9 @@ internal class MapControllerUi(
     fun onPrepareOptionsMenu(menu: Menu): Boolean {
         ui.prepareMenu(menu)
         if (isCoordinateChooser) return true
+        menu.findItem(R.id.map_add_object).setTitle(
+            if (pickingObjectLocation) R.string.map_object_pick_cancel else R.string.map_object_create
+        )
         val tracking = targetcall.isNotEmpty()
         menu.findItem(R.id.age).isVisible = false
         menu.setGroupVisible(R.id.menu_context_call, tracking)
@@ -144,6 +192,22 @@ internal class MapControllerUi(
     }
 
     fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.map_add_object && !isCoordinateChooser) {
+            if (cancelObjectPlacement()) return true
+            if (callbacks.isMapReady()) {
+                hideStationPreview()
+                setObjectPlacement(true)
+                activity.findViewById<View>(R.id.map_object_pick_hint)
+                    .announceForAccessibility(activity.getString(R.string.map_object_pick_hint))
+            } else {
+                Toast.makeText(activity, R.string.map_object_wait_for_map, Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+        if (item.itemId == R.id.map_my_objects) {
+            MapObjectActivity.openSaved(activity)
+            return true
+        }
         if (item.itemId == R.id.overlays) {
             showOverlaySheet()
             return true
@@ -388,6 +452,12 @@ internal class MapControllerUi(
         receiver.startTask(null)
     }
     fun loadMapViewPosition() {
+        if (isObjectLocationChooser) {
+            val lat = activity.intent.getDoubleExtra(MapObjectActivity.EXTRA_LAT, 52.5075)
+            val lon = activity.intent.getDoubleExtra(MapObjectActivity.EXTRA_LON, 13.39027)
+            callbacks.loadMapViewPosition(lat.toFloat(), lon.toFloat(), 14f)
+            return
+        }
         callbacks.loadMapViewPosition(
             prefs.prefs.getFloat("map_lat", 52.5075f),
             prefs.prefs.getFloat("map_lon", 13.39027f),
@@ -395,6 +465,7 @@ internal class MapControllerUi(
         )
     }
     fun saveMapViewPosition(lat: Float, lon: Float, zoom: Float) {
+        if (isObjectLocationChooser) return
         prefs.prefs.edit().putFloat("map_lat", lat).putFloat("map_lon", lon)
             .putFloat("map_zoom", zoom).commit()
     }
@@ -481,6 +552,7 @@ abstract class MapScreen : Activity(), LoadingIndicator {
             this@MapScreen.loadMapViewPosition(lat, lon, zoom)
         override fun setMapMode(mode: MapMode): Unit = this@MapScreen.setMapMode(mode)
         override fun resetNorth() = this@MapScreen.resetNorth()
+        override fun isMapReady() = this@MapScreen.isMapReady()
         override fun centerMap(lat: Double, lon: Double) = this@MapScreen.centerMap(lat, lon)
     })
     protected val ui get() = controls.ui
@@ -507,6 +579,9 @@ abstract class MapScreen : Activity(), LoadingIndicator {
     protected fun updateCoordinateInfo(lat: Float, lon: Float) = controls.updateCoordinateInfo(lat, lon)
     protected fun validateSymbol(symbol: String?) = controls.validateSymbol(symbol)
     protected fun symbolBitmap(symbol: String, size: Int) = controls.symbolBitmap(symbol, size)
+    protected val pickingObjectLocation get() = controls.pickingObjectLocation
+    protected fun placeObjectAt(latitude: Double, longitude: Double) = controls.placeObjectAt(latitude, longitude)
+    protected abstract fun isMapReady(): Boolean
     protected abstract fun resetNorth()
     protected abstract fun centerMap(lat: Double, lon: Double)
     protected abstract fun changeZoom(delta: Int)
@@ -521,6 +596,15 @@ abstract class MapScreen : Activity(), LoadingIndicator {
         super.onResume()
         controls.onResume()
     }
+    override fun onBackPressed() {
+        if (!controls.handleBack()) super.onBackPressed()
+    }
+
+    override fun onPause() {
+        controls.cancelObjectPlacement()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         controls.onDestroy()
         super.onDestroy()
