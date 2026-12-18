@@ -1,0 +1,32 @@
+package org.aprsdroid.app
+
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import org.aprsdroid.app.settings.R
+
+internal object OutgoingMessages {
+    fun announce(context: Context, prefs: PrefsWrapper, destination: String, text: String) {
+        context.sendBroadcast(Intent(AprsService.MESSAGETX)
+            .putExtra(AprsService.SOURCE, prefs.getCallSsid())
+            .putExtra(AprsService.DEST, destination).putExtra(AprsService.BODY, text))
+        context.sendBroadcast(AprsService.MSG_PRIV_INTENT)
+    }
+}
+
+class MessageReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || intent.action != ServiceNotifier.INLINE_REPLY) return
+        val call = intent.dataString?.takeIf { it.isNotBlank() } ?: return
+        val text = RemoteInput.getResultsFromIntent(intent)
+            ?.getCharSequence(ServiceNotifier.REPLY_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val parts = MessagePacketParts.split(text, context.resources.getInteger(R.integer.aprs_message_limit))
+        val prefs = PrefsWrapper(context)
+        StorageDatabase.open(context).queueOutgoingMessage(call, parts,
+            !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT)
+        OutgoingMessages.announce(context, prefs, call, text)
+        ServiceNotifier.acknowledgeInlineReply(context, call, text)
+    }
+}

@@ -13,9 +13,12 @@
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_contact_photo" />
         <TextView android:id="@+id/message_contact_callsign"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:layout_marginStart="12dp" android:textSize="17sp"
             android:textColor="?android:attr/textColorPrimary" />
+        <Button android:id="@+id/message_switch_thread" style="@style/MessageFilterButton"
+            android:layout_marginStart="8dp" android:text="+"
+            android:contentDescription="@string/msg_bubble_switch" android:visibility="gone" />
     </LinearLayout>
     <LinearLayout android:id="@+id/message_recipient_row"
         android:layout_width="match_parent" android:layout_height="wrap_content"

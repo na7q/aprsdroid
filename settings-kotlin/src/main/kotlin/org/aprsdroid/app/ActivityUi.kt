@@ -209,12 +209,6 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             }.show()
     }
 
-    fun sendMessageBroadcast(dest: String, body: String) {
-        activity.sendBroadcast(Intent(AprsService.MESSAGETX)
-            .putExtra(AprsService.SOURCE, prefs.getCallSsid())
-            .putExtra(AprsService.DEST, dest).putExtra(AprsService.BODY, body))
-    }
-
     fun createMenu(menu: Menu, own: Int): Boolean {
         val inflater = activity.menuInflater
         inflater.inflate(R.menu.options_activities, menu)

@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.drawable.Icon
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
@@ -26,8 +28,24 @@ internal object MessageAvatars {
         0xFF684353.toInt(), 0xFF514869.toInt(), 0xFF4A506C.toInt(), 0xFF65493F.toInt()
     )
 
-
     private fun key(call: String) = Uri.encode(call.toUpperCase(Locale.ROOT))
+
+    private fun fallbackColor(call: String): Int =
+        fallbackColors[(key(call).hashCode() and Int.MAX_VALUE) % fallbackColors.size]
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.O)
+    fun bubbleIcon(context: Context, call: String): Icon {
+        photo(context, call)?.let { return Icon.createWithAdaptiveBitmap(it) }
+        val size = 108
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(fallbackColor(call))
+        // Android masks the adaptive icon. Center the same glyph used by the conversation list.
+        val glyph = requireNotNull(context.getDrawable(R.drawable.message_avatar_person))
+        val inset = 34
+        glyph.setBounds(inset, inset, size - inset, size - inset)
+        glyph.draw(Canvas(bitmap))
+        return Icon.createWithAdaptiveBitmap(bitmap)
+    }
 
     private fun file(context: Context, call: String) =
         AtomicFile(File(File(context.filesDir, "message-avatars"), key(call) + ".png"))
@@ -47,8 +65,7 @@ internal object MessageAvatars {
         view.outlineProvider = ViewOutlineProvider.BACKGROUND
         view.clipToOutline = true
         if (bitmap == null) {
-            val index = (key(call).hashCode() and Int.MAX_VALUE) % fallbackColors.size
-            view.backgroundTintList = ColorStateList.valueOf(fallbackColors[index])
+            view.backgroundTintList = ColorStateList.valueOf(fallbackColor(call))
             view.scaleType = ImageView.ScaleType.CENTER
             view.setImageResource(R.drawable.message_avatar_person)
         } else {

@@ -59,4 +59,15 @@
     </style>
     <string name="msg_bulletin_digi_path">Digi path (optional)</string>
     <string name="msg_bulletin_digi_path_invalid">Enter up to eight comma-separated digipeaters, such as WIDE1-1,WIDE2-1.</string>
+    <string name="p_direct_chat_bubbles">Direct message bubbles</string>
+    <string name="p_direct_chat_bubbles_summary">Open direct messages in Android chat bubbles. Requires Android 11 or later and bubbles allowed in system notification settings.</string>
+    <string name="msg_notification_reply">Reply</string>
+    <string name="msg_bubble_switch">Switch direct conversation</string>
+    <string name="msg_bubble_no_threads">No other direct conversations</string>
+    <string name="msg_bubble_pop_out">Pop out</string>
+    <string name="msg_bubble_direct_conversation">Direct conversation</string>
+    <string name="msg_bubble_pop_out_unavailable">Allow APRSdroid notifications to pop out conversations.</string>
+    <string name="msg_bubble_first_pop_out">Open the notification drawer and tap the bubble icon on this conversation. To pop out new conversations directly from Messages, allow all conversations to bubble in Android settings.</string>
+    <string name="msg_bubble_open_settings">Bubble settings</string>
+    <string name="msg_bubble_settings_unavailable">Open Android notification settings for APRSdroid to manage bubbles.</string>
 </resources>

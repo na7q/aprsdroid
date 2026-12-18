@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.provider.Settings
 import android.provider.ContactsContract.Contacts
 import android.provider.MediaStore
 import android.text.ClipboardManager
@@ -287,7 +288,7 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
 }
 
 open class StationHelper(private val titleId: Int) : LoadingListActivity() {
-    protected val targetCall by lazy { intent.dataString.orEmpty() }
+    protected open val targetCall by lazy { intent.dataString.orEmpty() }
 
     override fun onResume() {
         super.onResume()
@@ -523,11 +524,44 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         if (kind == MessageKind.DIRECT) {
             super.onCreateContextMenu(menu, view, info)
             menu.findItem(R.id.messagesclear)?.isVisible = false
+            if (ServiceNotifier.canPopOut(prefs.prefs)) {
+                val preview = if (row.getInt(Message.COLUMN_TYPE) == Message.TYPE_INCOMING)
+                    row.getString(Message.COLUMN_TEXT) else getString(R.string.msg_bubble_direct_conversation)
+                menu.add(R.string.msg_bubble_pop_out).setOnMenuItemClickListener {
+                    popOutThread(call, preview)
+                    true
+                }
+            }
         } else menu.setHeaderTitle(call)
         menu.add(R.string.msg_delete).setOnMenuItemClickListener {
             confirmDeleteThread(call, kind)
             true
         }
+    }
+
+    private fun popOutThread(call: String, preview: String) {
+        if (!ServiceNotifier.popOut(this, prefs.prefs, call, preview)) {
+            Toast.makeText(this, R.string.msg_bubble_pop_out_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Posting the notification and Android accepting it as a bubble are separate events.
+        listView.postDelayed({
+            if (!isFinishing && !isDestroyed && hasWindowFocus() && !ServiceNotifier.isBubbled(this, call)) {
+                AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+                    .setTitle(R.string.msg_bubble_pop_out)
+                    .setMessage(R.string.msg_bubble_first_pop_out)
+                    .setNegativeButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.msg_bubble_open_settings) { _, _ ->
+                        val settings = Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        try {
+                            startActivity(settings)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(this, R.string.msg_bubble_settings_unavailable, Toast.LENGTH_LONG).show()
+                        }
+                    }.show()
+            }
+        }, 750L)
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
@@ -587,9 +621,13 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
 }
 
 @Suppress("DEPRECATION")
-class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
+open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
+    protected open val bubbleThread = false
     private val database by lazy { StorageDatabase.open(this) }
-    private val messages by lazy { MessageListAdapter(this, prefs, targetCall, messageKind) }
+    private lateinit var messages: MessageListAdapter
+    private var selectedBubbleCall: String? = null
+    private var bubbleDrafts = Bundle()
+    override val targetCall get() = selectedBubbleCall ?: super.targetCall
     private var messageKind = MessageKind.DIRECT
     private var broadcastRepeat = BroadcastRepeat()
     private val groupMessage get() = messageKind == MessageKind.GROUP
@@ -612,6 +650,10 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (bubbleThread) {
+            selectedBubbleCall = savedInstanceState?.getString("bubble.selected_call")
+            bubbleDrafts = savedInstanceState?.getBundle("bubble.drafts") ?: Bundle()
+        }
         messageKind = MessageKind.fromId(savedInstanceState?.getInt(MessageKind.EXTRA)
             ?: intent.getIntExtra(MessageKind.EXTRA,
                 if (intent.getBooleanExtra(MessageGroups.EXTRA_GROUP, false)) MessageKind.GROUP.id
@@ -644,7 +686,12 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
             if (savedInstanceState == null) recipient.requestFocus()
         } else {
-            setDetailContent(R.layout.message_act, R.id.conversations)
+            if (bubbleThread) {
+                setContentView(R.layout.message_act)
+                actionBar?.hide()
+            } else {
+                setDetailContent(R.layout.message_act, R.id.conversations)
+            }
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             findViewById<View>(R.id.message_contact_header).visibility = View.VISIBLE
             findViewById<TextView>(R.id.message_contact_callsign).text =
@@ -664,8 +711,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                 }
             } else avatar.setOnClickListener { showContactPhotoOptions() }
             listView.setOnCreateContextMenuListener(this)
-            onStartLoading()
-            listAdapter = messages
+            attachThread()
         }
         repeatButton.setOnClickListener {
             showBroadcastRepeatSettings(this, prefs, broadcastRepeat, bulletinMessage) {
@@ -692,6 +738,25 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         if (!composing && savedInstanceState == null) intent.getStringExtra("message")?.takeUnless { bulletinMessage }?.let { sendMessage(it) }
     }
 
+    private fun attachThread() {
+        onStartLoading()
+        messages = MessageListAdapter(this, prefs, targetCall, messageKind)
+        listAdapter = messages
+    }
+
+    protected fun switchBubbleThread(call: String) {
+        bubbleDrafts.putString(targetCall, input.text.toString())
+        messages.setThreadVisible(false)
+        messages.onDestroy()
+        selectedBubbleCall = call
+        findViewById<TextView>(R.id.message_contact_callsign).text = call
+        MessageAvatars.bind(avatar, call)
+        input.setText(bubbleDrafts.getString(call).orEmpty())
+        input.setSelection(input.length())
+        attachThread()
+        messages.setThreadVisible(true)
+    }
+
     override fun onResume() {
         super.onResume()
         if (composing) {
@@ -699,7 +764,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         } else {
             setThreadTitle()
             if (messageKind == MessageKind.DIRECT) MessageAvatars.bind(avatar, targetCall)
-            ServiceNotifier.cancelMessage(this, targetCall, messageKind)
+            if (!bubbleThread) ServiceNotifier.cancelMessage(this, targetCall, messageKind)
             messages.setThreadVisible(true)
         }
     }
@@ -712,6 +777,10 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putInt(MessageKind.EXTRA, messageKind.id)
+        if (bubbleThread) {
+            state.putString("bubble.selected_call", selectedBubbleCall)
+            state.putBundle("bubble.drafts", bubbleDrafts)
+        }
         state.putIntArray("broadcast_repeat", broadcastRepeat.state())
     }
 
@@ -939,8 +1008,7 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             MessageGroups.save(prefs, MessageGroups.followed(prefs) + destination)
         }
         input.text.clear()
-        ui.sendMessageBroadcast(destination, text)
-        sendBroadcast(AprsService.MSG_PRIV_INTENT)
+        OutgoingMessages.announce(this, prefs, destination, text)
         if (!AprsService.running) Toast.makeText(this, R.string.msg_stored_offline, Toast.LENGTH_SHORT).show()
         if (composing) {
             ui.openMessaging(destination, messageKind)
@@ -965,4 +1033,39 @@ class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     }
     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
     override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
+}
+
+open class BubbleMessageActivity : MessageActivity() {
+    override val bubbleThread = true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (targetCall.isEmpty()) {
+            finish()
+            return
+        }
+        findViewById<View>(R.id.message_switch_thread).apply {
+            visibility = View.VISIBLE
+            setOnClickListener { chooseThread() }
+        }
+    }
+
+    private fun chooseThread() {
+        val choices = mutableListOf<String>()
+        StorageDatabase.open(this).getConversations("", MessageKind.DIRECT).use { rows ->
+            while (rows.moveToNext()) {
+                val call = rows.getString(Message.COLUMN_CALL)
+                if (call != targetCall) choices.add(call)
+            }
+        }
+        if (choices.isEmpty()) {
+            Toast.makeText(this, R.string.msg_bubble_no_threads, Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+            .setTitle(R.string.msg_bubble_switch)
+            .setItems(choices.toTypedArray()) { _, which -> switchBubbleThread(choices[which]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 }

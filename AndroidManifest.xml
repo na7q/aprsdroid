@@ -84,6 +84,16 @@
 		android:parentActivityName=".ConversationsActivity"
 		android:alwaysRetainTaskState="true"
 		/>
+    <activity android:name=".BubbleMessageActivity"
+        android:exported="false"
+        android:label="@string/app_messages"
+        android:theme="@style/SectionHeaderTheme"
+        android:allowEmbedded="true"
+        android:resizeableActivity="true"
+        android:documentLaunchMode="always"
+        android:excludeFromRecents="true"
+        android:configChanges="orientation|keyboardHidden|screenSize" />
+    <receiver android:name=".MessageReplyReceiver" android:exported="false" />
 	<activity android:name=".PrefsAct" android:label="@string/app_prefs"
 		android:theme="@style/MainSettingsTheme"
 		android:parentActivityName=".HubActivity"

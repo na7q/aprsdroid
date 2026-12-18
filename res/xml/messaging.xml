@@ -2,6 +2,12 @@
 <PreferenceScreen
 	xmlns:android="http://schemas.android.com/apk/res/android">
 
+	<CheckBoxPreference
+		android:key="p.direct_chat_bubbles"
+		android:title="@string/p_direct_chat_bubbles"
+		android:summary="@string/p_direct_chat_bubbles_summary"
+		android:defaultValue="false" />
+
 	<de.duenndns.EditTextPreferenceWithValue
 		android:key="p.messaging"
 		android:defaultValue="7"
