@@ -383,7 +383,11 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SectionNavigation.setContent(this, R.layout.conversations, R.id.conversations, ui)
-        registerForContextMenu(listView)
+        listView.setOnItemLongClickListener { list, _, position, _ ->
+            val row = list.getItemAtPosition(position) as? Cursor ?: return@setOnItemLongClickListener false
+            showThreadActions(row)
+            true
+        }
         findViewById<View>(R.id.new_conversation).setOnClickListener {
             ui.openNewMessage(MessageKind.fromId(filterIndex - 1))
         }
@@ -517,26 +521,37 @@ class ConversationsActivity : LoadingListActivity(R.id.conversations) {
         super.onDestroy()
     }
 
-    override fun onCreateContextMenu(menu: ContextMenu, view: View, info: ContextMenu.ContextMenuInfo?) {
-        val row = ui.cursor(info) ?: return
+    private fun showThreadActions(row: Cursor) {
+        swipeList.closeSwipe()
         val call = row.getString(Message.COLUMN_CALL)
         val kind = MessageKind.fromId(row.getInt(Message.COLUMN_KIND))
+        val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (kind == MessageKind.DIRECT) {
-            super.onCreateContextMenu(menu, view, info)
-            menu.findItem(R.id.messagesclear)?.isVisible = false
+            val stationActions = listOf(
+                R.string.app_sta to R.id.details,
+                R.string.app_messages to R.id.message,
+                R.string.sta_map to R.id.map,
+                R.string.sta_extmap to R.id.extmap,
+                R.string.sta_aprsfi to R.id.aprsfi,
+                R.string.sta_qrzcom to R.id.qrzcom,
+                R.string.export_log to R.id.sta_export
+            )
+            for ((label, id) in stationActions) {
+                val action: () -> Unit = { ui.callAction(id, call) }
+                actions.add(label to action)
+            }
             if (ServiceNotifier.canPopOut(prefs.prefs)) {
                 val preview = if (row.getInt(Message.COLUMN_TYPE) == Message.TYPE_INCOMING)
                     row.getString(Message.COLUMN_TEXT) else getString(R.string.msg_bubble_direct_conversation)
-                menu.add(R.string.msg_bubble_pop_out).setOnMenuItemClickListener {
-                    popOutThread(call, preview)
-                    true
-                }
+                actions.add(R.string.msg_bubble_pop_out to { popOutThread(call, preview) })
             }
-        } else menu.setHeaderTitle(call)
-        menu.add(R.string.msg_delete).setOnMenuItemClickListener {
-            confirmDeleteThread(call, kind)
-            true
         }
+        actions.add(R.string.msg_delete to { confirmDeleteThread(call, kind) })
+        AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+            .setTitle(call)
+            .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun popOutThread(call: String, preview: String) {
