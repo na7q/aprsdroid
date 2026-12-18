@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@+id/object_composer"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
     android:background="@android:color/black" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="16dp" android:focusableInTouchMode="true">
@@ -30,7 +31,13 @@
             android:maxLength="43" android:inputType="textCapSentences" />
         <Button android:id="@+id/object_repeat" style="@style/MessageFilterButton"
             android:layout_marginBottom="12dp" android:visibility="gone" />
-        <Button android:id="@+id/object_publish" style="@style/MessageFilterButton"
-            android:layout_gravity="end" android:text="@string/map_object_publish" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="end|center_vertical" android:orientation="horizontal">
+            <Button android:id="@+id/object_cancel" style="@style/MessageFilterButton"
+                android:layout_marginEnd="8dp" android:text="@android:string/cancel"
+                android:visibility="gone" />
+            <Button android:id="@+id/object_publish" style="@style/MessageFilterButton"
+                android:text="@string/map_object_publish" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -153,6 +153,11 @@
         android:label="@string/map_object_create"
         android:exported="false"
         android:theme="@style/SectionHeaderTheme" />
+    <activity android:name=".FloatingMapObjectActivity"
+        android:label="@string/map_object_create"
+        android:exported="false"
+        android:theme="@style/MapObjectComposerTheme"
+        android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 	<activity android:name=".MapLibreAct" android:label="@string/sta_map"
 		android:launchMode="singleTop"
 		android:parentActivityName=".HubActivity"

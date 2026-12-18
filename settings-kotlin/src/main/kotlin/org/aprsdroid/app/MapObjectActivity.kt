@@ -31,7 +31,8 @@ import net.ab0oo.aprs.parser.ObjectPacket
 import net.ab0oo.aprs.parser.Parser
 import org.aprsdroid.app.settings.R
 
-class MapObjectActivity : Activity(), LoadingIndicator {
+open class MapObjectActivity : Activity(), LoadingIndicator {
+    protected open val floatingComposer = false
     private val ui by lazy { ActivityUi(this, this) }
     private val name by lazy { findViewById<EditText>(R.id.object_name) }
     private var latitude = Double.NaN
@@ -77,7 +78,16 @@ class MapObjectActivity : Activity(), LoadingIndicator {
             showSavedObjects()
             return
         }
-        SectionNavigation.setContent(this, R.layout.map_object, R.id.map, ui, detail = true)
+        if (floatingComposer) {
+            setContentView(R.layout.map_object)
+            findViewById<View>(R.id.object_composer).background = null
+            findViewById<View>(R.id.object_cancel).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { finish() }
+            }
+        } else {
+            SectionNavigation.setContent(this, R.layout.map_object, R.id.map, ui, detail = true)
+        }
         val entry = editing
         val original = entry?.let {
             runCatching { Parser.parse("${it.owner}>APDR20:${it.report}").aprsInformation as? ObjectPacket }
@@ -668,8 +678,12 @@ class MapObjectActivity : Activity(), LoadingIndicator {
         }
 
         fun open(context: Context, lat: Double, lon: Double) {
-            context.startActivity(Intent(context, MapObjectActivity::class.java)
+            context.startActivity(Intent(context, FloatingMapObjectActivity::class.java)
                 .putExtra(EXTRA_LAT, lat).putExtra(EXTRA_LON, lon))
         }
     }
+}
+
+class FloatingMapObjectActivity : MapObjectActivity() {
+    override val floatingComposer = true
 }
