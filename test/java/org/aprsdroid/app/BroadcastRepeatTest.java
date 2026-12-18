@@ -36,4 +36,22 @@ public class BroadcastRepeatTest {
         assertEquals(60000L, valid.delay(3));
         assertFalse(valid.finished(3));
     }
+    @Test
+    public void offCanSendExactlyOneDuplicateAfterThirtySeconds() {
+        BroadcastRepeat repeat = BroadcastRepeat.Companion.restore(
+            new int[] {BroadcastRepeat.Mode.OFF.ordinal(), 0, 0, 1});
+        assertFalse(repeat.finished(0));
+        assertFalse(repeat.finished(1));
+        assertEquals(30000L, repeat.delay(1));
+        assertTrue(repeat.finished(2));
+        assertTrue(BroadcastRepeat.Companion.restore(repeat.state()).getExtraSend());
+    }
+
+    @Test
+    public void tempIgnoresTheDuplicateFlagFromThePreviousTestBuild() {
+        BroadcastRepeat repeat = BroadcastRepeat.Companion.restore(
+            new int[] {BroadcastRepeat.Mode.TEMP.ordinal(), 120, 10, 1});
+        assertFalse(repeat.getExtraSend());
+        assertEquals(120000L, repeat.delay(1));
+    }
 }

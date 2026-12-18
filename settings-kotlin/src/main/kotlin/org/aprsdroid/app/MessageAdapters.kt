@@ -194,12 +194,20 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         val status = view.findViewById<TextView>(R.id.liststatus)
         status.text = when (type) {
             Message.TYPE_OUT_NEW -> if (attempts == 0) context.getString(R.string.msg_queued)
-                else if (kind == MessageKind.GROUP) context.getString(R.string.msg_group_repeat_count,
-                    attempts - 1, cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_LIMIT)))
+                else if (kind == MessageKind.GROUP) {
+                    val limit = if (cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_EXTRA)) == 1) 1
+                        else cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_LIMIT))
+                    context.getString(R.string.msg_group_repeat_count, attempts - 1, limit)
+                }
                 else if (kind == MessageKind.BULLETIN)
                     context.getString(R.string.msg_broadcast_repeating)
-                else context.getString(R.string.msg_waiting_ack, attempts, retries)
+                else if (cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_CONFIGURED)) == 0)
+                    context.getString(R.string.msg_waiting_ack, attempts, retries)
+                else if (cursor.getString(Message.COLUMN_MSGID).isNullOrEmpty())
+                    context.getString(R.string.msg_broadcast_repeating)
+                else context.getString(R.string.msg_direct_waiting_ack, attempts)
             Message.TYPE_OUT_ACKED -> if (acknowledged) "" else context.getString(R.string.msg_sent)
+            Message.TYPE_OUT_SENT -> context.getString(R.string.msg_sent)
             Message.TYPE_OUT_REJECTED -> context.getString(R.string.msg_rejected)
             Message.TYPE_OUT_ABORTED -> context.getString(R.string.msg_stopped)
             else -> ""

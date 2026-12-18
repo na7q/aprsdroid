@@ -25,7 +25,7 @@ class MessageReplyReceiver : BroadcastReceiver() {
         val parts = MessagePacketParts.split(text, context.resources.getInteger(R.integer.aprs_message_limit))
         val prefs = PrefsWrapper(context)
         StorageDatabase.open(context).queueOutgoingMessage(call, parts,
-            !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT)
+            !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT, BroadcastRepeat.defaultFor(MessageKind.DIRECT, prefs))
         OutgoingMessages.announce(context, prefs, call, text)
         ServiceNotifier.acknowledgeInlineReply(context, call, text)
     }

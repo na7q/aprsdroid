@@ -645,6 +645,7 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     override val targetCall get() = selectedBubbleCall ?: super.targetCall
     private var messageKind = MessageKind.DIRECT
     private var broadcastRepeat = BroadcastRepeat()
+    private var customRepeatTiming = false
     private val groupMessage get() = messageKind == MessageKind.GROUP
     private val bulletinMessage get() = messageKind == MessageKind.BULLETIN
     private val bulletinDigiPath by lazy { findViewById<EditText>(R.id.message_bulletin_digi_path) }
@@ -661,7 +662,9 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     private val avatar by lazy { findViewById<ImageView>(R.id.message_contact_avatar) }
     private val packetLimit by lazy { resources.getInteger(R.integer.aprs_message_limit) }
     private val composing get() = targetCall.isEmpty()
-    private val repeatButton by lazy { findViewById<TextView>(R.id.message_composer_repeat) }
+    private val repeatButton by lazy {
+        findViewById<TextView>(if (composing) R.id.message_composer_repeat else R.id.message_thread_repeat)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -673,7 +676,13 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             ?: intent.getIntExtra(MessageKind.EXTRA,
                 if (intent.getBooleanExtra(MessageGroups.EXTRA_GROUP, false)) MessageKind.GROUP.id
                 else MessageKind.DIRECT.id))
-        broadcastRepeat = BroadcastRepeat.restore(savedInstanceState?.getIntArray("broadcast_repeat"))
+        val savedRepeat = savedInstanceState?.getIntArray("broadcast_repeat")
+        if (savedRepeat != null) {
+            broadcastRepeat = BroadcastRepeat.restore(savedRepeat)
+            customRepeatTiming = savedInstanceState.getBoolean("custom_repeat_timing")
+        } else {
+            loadRepeatChoice()
+        }
         if (composing) {
             setContentView(R.layout.message_act)
             actionBar?.setDisplayShowHomeEnabled(false)
@@ -729,12 +738,12 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             attachThread()
         }
         repeatButton.setOnClickListener {
-            showBroadcastRepeatSettings(this, prefs, broadcastRepeat, bulletinMessage) {
-                broadcastRepeat = it
-                renderBroadcastRepeat()
+            showBroadcastRepeatSettings(this, prefs, broadcastRepeat, messageKind, customRepeatTiming) { repeat, custom ->
+                broadcastRepeat = repeat
+                customRepeatTiming = custom
             }
         }
-        renderBroadcastRepeat()
+        updateScheduleButtonVisibility()
         input.addTextChangedListener(this)
         afterTextChanged(input.text)
         input.setOnEditorActionListener { _, action, event ->
@@ -764,6 +773,7 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         messages.setThreadVisible(false)
         messages.onDestroy()
         selectedBubbleCall = call
+        loadRepeatChoice()
         findViewById<TextView>(R.id.message_contact_callsign).text = call
         MessageAvatars.bind(avatar, call)
         input.setText(bubbleDrafts.getString(call).orEmpty())
@@ -797,12 +807,21 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             state.putBundle("bubble.drafts", bubbleDrafts)
         }
         state.putIntArray("broadcast_repeat", broadcastRepeat.state())
+        state.putBoolean("custom_repeat_timing", customRepeatTiming)
+    }
+
+    private fun loadRepeatChoice() {
+        val (repeat, custom) = loadComposerRepeat(messageKind, prefs)
+        broadcastRepeat = repeat
+        customRepeatTiming = custom
     }
 
     private fun selectType(kind: MessageKind) {
-        if (kind != messageKind) broadcastRepeat = BroadcastRepeat()
-        messageKind = kind
-        renderBroadcastRepeat()
+        if (kind != messageKind) {
+            messageKind = kind
+            loadRepeatChoice()
+        }
+        updateScheduleButtonVisibility()
         findViewById<View>(R.id.message_type_direct).isSelected = kind == MessageKind.DIRECT
         findViewById<View>(R.id.message_type_group).isSelected = groupMessage
         findViewById<View>(R.id.message_type_bulletin).isSelected = bulletinMessage
@@ -821,11 +840,8 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         afterTextChanged(input.text)
     }
 
-    private fun renderBroadcastRepeat() {
-        repeatButton.apply {
-            visibility = if (composing && (groupMessage || bulletinMessage)) View.VISIBLE else View.GONE
-            text = getString(R.string.msg_repeat_mode, getString(broadcastRepeat.mode.label))
-        }
+    private fun updateScheduleButtonVisibility() {
+        repeatButton.visibility = if (composing || messageKind == MessageKind.DIRECT) View.VISIBLE else View.GONE
     }
 
     private fun setThreadTitle() {
@@ -960,6 +976,7 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
                     database.updateMessage(id, ContentValues().apply {
                         put(Message.TYPE, Message.TYPE_OUT_ACKED)
                         put(Message.REPEAT_MODE, BroadcastRepeat.Mode.OFF.ordinal)
+                        put(Message.REPEAT_EXTRA, 0)
                     })
                     sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
                 } else {
@@ -1017,8 +1034,7 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         } else null
         database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false),
             messageKind, broadcastRepeat, pathOverride)
-        broadcastRepeat = BroadcastRepeat()
-        renderBroadcastRepeat()
+        loadRepeatChoice()
         if (groupMessage && composing) {
             MessageGroups.save(prefs, MessageGroups.followed(prefs) + destination)
         }

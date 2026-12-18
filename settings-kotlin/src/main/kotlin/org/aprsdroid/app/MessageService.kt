@@ -91,15 +91,25 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (retryCount >= maxRetries) 15_000L
         else (retryInterval * 1000 * (1 shl minOf(retryCount - 1, maxRetries - 1))).toLong()
 
-    private fun sendBroadcastMessage(cursor: Cursor): Long {
+    private fun sendScheduledMessage(cursor: Cursor, kind: MessageKind): Long {
         val rowId = cursor.getLong(0)
         val attempts = cursor.getInt(Message.COLUMN_RETRYCNT)
         val sentAt = cursor.getLong(Message.COLUMN_TS)
         val repeat = BroadcastRepeat.read(cursor)
         val now = System.currentTimeMillis()
         var endAt = cursor.getLong(cursor.getColumnIndexOrThrow(Message.REPEAT_END))
-        if (repeat.finished(attempts) || (endAt > 0 && now >= endAt)) {
-            database.updateMessageType(rowId, Message.TYPE_OUT_ACKED)
+        val id = if (kind == MessageKind.DIRECT) cursor.getString(Message.COLUMN_MSGID).orEmpty() else ""
+        val expired = endAt > 0 && now >= endAt
+        val finished = repeat.finished(attempts)
+        if (finished || expired) {
+            val ackWait = sentAt + 15_000L - now
+            if (id.isNotEmpty() && finished && !expired && ackWait > 0) return ackWait
+            val status = when {
+                id.isEmpty() -> Message.TYPE_OUT_ACKED
+                repeat.mode == BroadcastRepeat.Mode.OFF -> Message.TYPE_OUT_SENT
+                else -> Message.TYPE_OUT_ABORTED
+            }
+            database.updateMessageType(rowId, status)
             notifyUpdated()
             return Long.MAX_VALUE
         }
@@ -110,7 +120,7 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (!sender.canSendBroadcast()) return minOf(15_000L, timeLeft)
 
         val digiPathOverride = cursor.getString(cursor.getColumnIndexOrThrow(Message.DIGI_PATH_OVERRIDE))
-        sender.send(MessagePacket(cursor.getString(Message.COLUMN_CALL), cursor.getString(Message.COLUMN_TEXT), ""),
+        sender.send(MessagePacket(cursor.getString(Message.COLUMN_CALL), cursor.getString(Message.COLUMN_TEXT), id),
             digiPathOverride)
         val count = attempts + 1
         if (attempts == 0 && repeat.mode == BroadcastRepeat.Mode.TEMP) endAt = now + repeat.limit * 60_000L
@@ -119,11 +129,11 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
             put(Message.RETRYCNT, count)
             put(Message.TS, now)
             put(Message.REPEAT_END, endAt)
-            if (complete) put(Message.TYPE, Message.TYPE_OUT_ACKED)
+            if (complete && id.isEmpty()) put(Message.TYPE, Message.TYPE_OUT_ACKED)
         })
         notifyUpdated()
-        return if (complete) Long.MAX_VALUE
-            else minOf(repeat.delay(count), if (endAt > 0) endAt - now else Long.MAX_VALUE)
+        if (complete) return if (id.isEmpty()) Long.MAX_VALUE else 15_000L
+        return minOf(repeat.delay(count), if (endAt > 0) endAt - now else Long.MAX_VALUE)
     }
 
     fun stopTracking() {
@@ -144,8 +154,9 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
                 val sentAt = cursor.getLong(Message.COLUMN_TS)
                 val retryCount = cursor.getInt(Message.COLUMN_RETRYCNT)
                 val kind = MessageKind.fromId(cursor.getInt(Message.COLUMN_KIND))
-                if (kind != MessageKind.DIRECT) {
-                    nextRun = minOf(nextRun, sendBroadcastMessage(cursor))
+                if (kind != MessageKind.DIRECT ||
+                    cursor.getInt(cursor.getColumnIndexOrThrow(Message.REPEAT_CONFIGURED)) != 0) {
+                    nextRun = minOf(nextRun, sendScheduledMessage(cursor, kind))
                     continue
                 }
                 val remaining = sentAt + retryDelay(retryCount) - System.currentTimeMillis()

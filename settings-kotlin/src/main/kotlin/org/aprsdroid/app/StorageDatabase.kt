@@ -142,6 +142,8 @@ class StorageDatabase(context: Context) :
         const val REPEAT_INTERVAL = "repeat_interval"
         const val REPEAT_LIMIT = "repeat_limit"
         const val REPEAT_END = "repeat_end"
+        const val REPEAT_EXTRA = "repeat_extra"
+        const val REPEAT_CONFIGURED = "repeat_configured"
         const val GROUP_LAST_HEARD = "group_last_heard"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
@@ -169,6 +171,7 @@ class StorageDatabase(context: Context) :
         const val TYPE_OUT_ACKED    = 3
         const val TYPE_OUT_REJECTED    = 4
         const val TYPE_OUT_ABORTED    = 5
+        const val TYPE_OUT_SENT       = 6
 
     }
 
@@ -187,6 +190,8 @@ class StorageDatabase(context: Context) :
         addBroadcastRepeatColumns(db)
         addGroupLastHeardColumn(db)
         addDigiPathOverrideColumn(db)
+        addRepeatExtraColumn(db)
+        addRepeatConfiguredColumn(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -203,6 +208,16 @@ class StorageDatabase(context: Context) :
         if (from < 7 && to >= 7) addBroadcastRepeatColumns(db)
         if (from < 8 && to >= 8) addGroupLastHeardColumn(db)
         if (from < 9 && to >= 9) addDigiPathOverrideColumn(db)
+        if (from < 10 && to >= 10) addRepeatExtraColumn(db)
+        if (from < 11 && to >= 11) addRepeatConfiguredColumn(db)
+    }
+
+    private fun addRepeatConfiguredColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.REPEAT_CONFIGURED} INTEGER NOT NULL DEFAULT 0")
+    }
+
+    private fun addRepeatExtraColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.REPEAT_EXTRA} INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun addDigiPathOverrideColumn(db: SQLiteDatabase) {
@@ -467,8 +482,9 @@ class StorageDatabase(context: Context) :
     fun getMessages(call: String, kind: MessageKind): Cursor {
         val selection = "call = ? AND is_group = ?"
         val args = arrayOf(call, kind.id.toString())
+        val columns = Message.COLUMNS + arrayOf(Message.REPEAT_LIMIT, Message.REPEAT_EXTRA, Message.REPEAT_CONFIGURED)
         if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
-            return readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, selection,
+            return readableDatabase.query(Message.TABLE, columns, selection,
                 args, null, null, "_id ASC", null)
         }
         // Each matching successor within the rolling window hides its predecessor in the thread.
@@ -480,7 +496,7 @@ class StorageDatabase(context: Context) :
                 AND newer.sender = messages.sender COLLATE NOCASE AND newer.text = messages.text
                 AND newer.ts BETWEEN messages.ts AND COALESCE(messages.group_last_heard, messages.ts) + ?
         ))"""
-        return readableDatabase.query(Message.TABLE, Message.COLUMNS + Message.REPEAT_LIMIT, deduplicated,
+        return readableDatabase.query(Message.TABLE, columns, deduplicated,
             args + arrayOf(Message.TYPE_INCOMING.toString(), GROUP_REPEAT_WINDOW_MS.toString()),
             null, null, "_id ASC", null)
     }
@@ -499,19 +515,20 @@ class StorageDatabase(context: Context) :
 
     fun getPendingMessages(retries: Int): Cursor =
         readableDatabase.query(Message.TABLE, Message.COLUMNS + arrayOf(Message.REPEAT_MODE,
-            Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END, Message.DIGI_PATH_OVERRIDE),
-            "type = 2 AND (is_group != 0 OR retrycnt <= ?)",
+            Message.REPEAT_INTERVAL, Message.REPEAT_LIMIT, Message.REPEAT_END, Message.REPEAT_EXTRA,
+            Message.DIGI_PATH_OVERRIDE, Message.REPEAT_CONFIGURED),
+            "type = 2 AND (is_group != 0 OR repeat_configured = 1 OR retrycnt <= ?)",
             arrayOf(retries.toString()), null, null, "_id ASC", null)
 
     internal fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind,
-                                      broadcastRepeat: BroadcastRepeat = BroadcastRepeat(), digiPathOverride: String? = null) {
+                                      broadcastRepeat: BroadcastRepeat, digiPathOverride: String? = null) {
         val db = writableDatabase
         val timestamp = System.currentTimeMillis()
         db.beginTransaction()
         try {
             if (kind == MessageKind.BULLETIN) {
                 db.execSQL("""UPDATE messages SET type = CASE WHEN retrycnt > 0 THEN 3 ELSE 5 END,
-                    repeat_mode = 0 WHERE call = ? AND is_group = ? AND type = 2""",
+                    repeat_mode = 0, repeat_extra = 0 WHERE call = ? AND is_group = ? AND type = 2""",
                     arrayOf(call, kind.id.toString()))
             }
             for (part in parts) {
@@ -523,10 +540,12 @@ class StorageDatabase(context: Context) :
                     if (kind == MessageKind.BULLETIN && digiPathOverride != null) {
                         put(Message.DIGI_PATH_OVERRIDE, digiPathOverride)
                     }
-                    if (kind != MessageKind.DIRECT) {
-                        put(Message.REPEAT_MODE, broadcastRepeat.mode.ordinal)
-                        put(Message.REPEAT_INTERVAL, broadcastRepeat.intervalSeconds)
-                        put(Message.REPEAT_LIMIT, broadcastRepeat.limit)
+                    put(Message.REPEAT_CONFIGURED, 1)
+                    put(Message.REPEAT_MODE, broadcastRepeat.mode.ordinal)
+                    put(Message.REPEAT_INTERVAL, broadcastRepeat.intervalSeconds)
+                    put(Message.REPEAT_LIMIT, broadcastRepeat.limit)
+                    if (broadcastRepeat.mode == BroadcastRepeat.Mode.OFF && broadcastRepeat.extraSend) {
+                        put(Message.REPEAT_EXTRA, 1)
                     }
                     if (assignIds && kind == MessageKind.DIRECT) put(Message.MSGID, createMsgId(call))
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
@@ -561,7 +580,8 @@ class StorageDatabase(context: Context) :
         writableDatabase.update(Message.TABLE, ContentValues().apply {
             put(Message.TYPE, Message.TYPE_OUT_ACKED)
             put(Message.REPEAT_MODE, BroadcastRepeat.Mode.OFF.ordinal)
-        }, "type = ? AND is_group = ? AND retrycnt > 0 AND repeat_mode IN (?, ?)",
+            put(Message.REPEAT_EXTRA, 0)
+        }, "type = ? AND is_group = ? AND retrycnt > 0 AND (repeat_mode IN (?, ?) OR repeat_extra = 1)",
             arrayOf(Message.TYPE_OUT_NEW.toString(), MessageKind.BULLETIN.id.toString(),
                 BroadcastRepeat.Mode.TEMP.ordinal.toString(), BroadcastRepeat.Mode.DECAY.ordinal.toString()))
     }
@@ -606,7 +626,7 @@ class StorageDatabase(context: Context) :
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 9
+        private const val DB_VERSION = 11
         private const val GROUP_REPEAT_WINDOW_MS = 35 * 60_000L
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"

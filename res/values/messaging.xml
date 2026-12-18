@@ -70,4 +70,21 @@
     <string name="msg_bubble_first_pop_out">Open the notification drawer and tap the bubble icon on this conversation. To pop out new conversations directly from Messages, allow all conversations to bubble in Android settings.</string>
     <string name="msg_bubble_open_settings">Bubble settings</string>
     <string name="msg_bubble_settings_unavailable">Open Android notification settings for APRSdroid to manage bubbles.</string>
+    <string name="msg_broadcast_repeat_extra">Send one-time duplicate after 30 seconds</string>
+    <string name="msg_broadcast_repeat_duplicate_help">Send now and once more after 30 seconds.</string>
+    <string name="msg_direct_waiting_ack">Waiting for ACK · %1$d sent</string>
+    <string name="msg_repeat_default_timing">Default</string>
+    <string name="msg_schedule_temp_default">Every %1$d minutes for %2$d minutes</string>
+    <plurals name="msg_schedule_decay_default">
+        <item quantity="one">First repeat after %1$d seconds, %2$d repeat total</item>
+        <item quantity="other">First repeat after %1$d seconds, %2$d repeats total</item>
+    </plurals>
+    <string name="msg_schedule_direct_ack_help">%1$s Retries stop early if an ACK is received.</string>
+    <string name="msg_schedule_direct_temp_help">Retries until the timer ends or tracking stops.</string>
+    <string name="msg_schedule_direct_decay_help">The first retry waits for the initial interval. Each following interval doubles until the retry count is reached.</string>
+    <string name="msg_schedule_retry_count">Retry count</string>
+    <plurals name="msg_schedule_direct_decay_default">
+        <item quantity="one">First retry after %1$d seconds, %2$d retry total</item>
+        <item quantity="other">First retry after %1$d seconds, %2$d retries total</item>
+    </plurals>
 </resources>
