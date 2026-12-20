@@ -436,7 +436,9 @@ class MapLibreAct : MapScreen() {
             override fun loaded(complete: Boolean, bytes: Long) {
                 if (isFinishing || isDestroyed) return
                 val dialog = offlineDialog().setTitle(area.name)
-                val rename = android.widget.Button(dialog.context).apply { setText(R.string.map_download_rename) }
+                val rename = android.widget.Button(dialog.context, null, 0, R.style.RoundedDialogButton).apply {
+                    setText(R.string.map_download_rename)
+                }
                 val panel = downloadPanel(dialog.context).apply {
                     addView(TextView(context).apply {
                         text = if (complete) Formatter.formatShortFileSize(context, bytes)
