@@ -5,14 +5,10 @@
     <PreferenceCategory
 	    android:title="@string/p_aprsis_tcp">
 
-        <de.duenndns.EditTextPreferenceWithValue
-                android:key="tcp.server"
-		android:inputType="textUri"
-		android:title="@string/p_host"
-		android:summary="@string/p_tcp_server_summary"
-		android:hint="@string/p_host_hint"
-		android:defaultValue="euro.aprs2.net"
-		android:dialogTitle="@string/p_host_entry" />
+        <Preference
+            android:key="tcp.server"
+            android:title="@string/p_aprsis_server"
+            android:summary="@string/p_tcp_server_summary" />
 
 	<de.duenndns.EditTextPreferenceWithValue
 		android:key="tcp.filterdist"

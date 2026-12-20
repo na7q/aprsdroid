@@ -531,6 +531,14 @@
 </string-array>
 
 <!-- TCP server settings -->
+<string name="p_aprsis_server">APRS-IS Server</string>
+<string name="p_aprsis_server_north_america">North America</string>
+<string name="p_aprsis_server_south_america">South America</string>
+<string name="p_aprsis_server_europe_africa">Europe &amp; Africa</string>
+<string name="p_aprsis_server_asia">Asia</string>
+<string name="p_aprsis_server_oceania">Oceania</string>
+<string name="p_aprsis_server_worldwide">Worldwide</string>
+<string name="p_aprsis_server_custom">Custom…</string>
 <string name="p_tcp_server_summary">APRS-IS TCP server (port 14580) to contact</string>
 <string name="p_igserver_summary">APRS-IS TCP server (port 14580) to contact</string>
 <string name="p_filterdist">Neighbor radius</string>

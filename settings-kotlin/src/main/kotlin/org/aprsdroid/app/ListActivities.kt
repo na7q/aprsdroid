@@ -218,7 +218,6 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SectionNavigation.setContent(this, R.layout.hub_feed, R.id.hub, ui)
-        onContentViewLoaded()
         onStartLoading()
         val input = findViewById<EditText>(R.id.message_search_input)
         val clear = findViewById<View>(R.id.message_search_clear)
@@ -229,6 +228,20 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
         filter = HubFilter.values().getOrElse(savedInstanceState?.getInt("hubFilter") ?: 0) { HubFilter.ALL }
         input.setText(savedInstanceState?.getString("hubQuery").orEmpty())
         listAdapter = rows
+        listView.setOnItemLongClickListener { list, _, position, _ ->
+            val row = list.getItemAtPosition(position) as? Cursor ?: return@setOnItemLongClickListener false
+            val call = StorageDatabase.cursor2call(row) ?: return@setOnItemLongClickListener false
+            val menu = android.widget.PopupMenu(this, list).apply { inflate(R.menu.context_call) }.menu
+            val actions = List(menu.size()) { menu.getItem(it) }.filter { it.isVisible }
+            AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
+                .setTitle(call)
+                .setItems(actions.map { it.title }.toTypedArray()) { _, which ->
+                    ui.callAction(actions[which].itemId, call)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            true
+        }
 
         fun applyQuery() {
             val query = input.text.toString().trim()

@@ -17,7 +17,8 @@ import net.ab0oo.aprs.parser.APRSPacket
 import org.aprsdroid.app.settings.R
 
 class TcpUploader(private val host: PacketServiceHost, private val prefs: PrefsWrapper) : PacketBackend {
-    private val address = requireNotNull(prefs.getString("tcp.server", "euro.aprs2.net"))
+    private val defaultAddress = if (prefs.getProto() == "aprsis") DEFAULT_APRS_IS_SERVER else "euro.aprs2.net"
+    private val address = requireNotNull(prefs.getString("tcp.server", defaultAddress))
     private val timeoutSeconds = prefs.getStringInt("tcp.sotimeout", 120)
     private val reconnectSeconds = prefs.getStringInt("tcp.reconnect", 30)
 
