@@ -17,8 +17,12 @@ object UsbDevicePreferences {
         if (device == null) return false
         // A CP210x bridge may still have a protocol saved from a prior DigiRig session.
         val protocol = prefs.getString("proto", null)
-        if ((protocol == "afsk300" || protocol == "varahf") &&
-            prefs.getString("$protocol.ptt", null) == "ic7100" &&
+        val linkPreference = when (protocol) {
+            "afsk" -> "afsk"
+            "afsk300", "varahf" -> "$protocol.ptt"
+            else -> null
+        }
+        if (linkPreference != null && prefs.getString(linkPreference, null) == "ic7100" &&
             isIcomSerialCandidate(device)) return true
         val savedProtocol = prefs.getString(key(device), null) ?: return false
         prefs.edit().putString("proto", savedProtocol).putString("link", "usb").commit()

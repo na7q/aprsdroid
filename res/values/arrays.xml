@@ -53,10 +53,12 @@
 	<string-array name="p_afsk_e">
 		<item>@string/p_afsk_vox</item>
 		<item>@string/p_afsk_digirig</item>
+		<item>@string/p_afsk_ic7100</item>
 	</string-array>
 	<string-array name="p_afsk_ev">
 		<item>vox</item>
 		<item>digirig</item>
+		<item>ic7100</item>
 	</string-array>	
 	<string-array name="p_hf_ptt_e">
 		<item>@string/p_afsk_vox</item>

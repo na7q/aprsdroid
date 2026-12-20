@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.preference.CheckBoxPreference
 import android.preference.Preference
+import android.preference.PreferenceCategory
 import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
@@ -43,6 +44,12 @@ class BackendPrefs : XmlPreferenceActivity(R.xml.backend), SharedPreferences.OnS
     private fun loadBackendPreferences() {
         addPreferencesFromResource(AprsBackend.protocolPreferenceResource(prefs))
         val backend = AprsBackend.defaultBackendInfo(prefs)
+        if (backend.name == "ic7100") {
+            (findPreference("afsk.settings") as? PreferenceCategory)?.apply {
+                removePreference(findPreference("afsk.btsco"))
+                removePreference(findPreference("afsk.output"))
+            }
+        }
         if (backend.preferenceResource != 0) {
             addPreferencesFromResource(backend.preferenceResource)
             if (backend.preferenceResource == R.xml.backend_tcp) {

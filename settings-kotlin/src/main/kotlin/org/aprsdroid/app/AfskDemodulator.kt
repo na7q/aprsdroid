@@ -15,7 +15,8 @@ class AfskDemodulator(
     private val source: Int,
     private val sampleRate: Int,
     private val packets: PacketHandler,
-    private val events: Events
+    private val events: Events,
+    private val requireUsbAudio: Boolean = false
 ) : Thread("AFSK demodulator") {
     interface Events {
         fun notifyMicLevel(level: Int)
@@ -32,7 +33,8 @@ class AfskDemodulator(
             if (candidate.state != AudioRecord.STATE_INITIALIZED) {
                 throw IOException("Unable to initialize AFSK capture at $rate Hz")
             }
-            if (!bluetooth) AfskAudioRoutes.preferUsb(audio, candidate)
+            if (!bluetooth && !AfskAudioRoutes.preferUsb(audio, candidate) && requireUsbAudio)
+                throw IOException("Connect one IC-7100 USB audio input")
             candidate.startRecording()
             if (candidate.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw IOException("Unable to start AFSK capture at $rate Hz")
@@ -61,7 +63,9 @@ class AfskDemodulator(
                 decode(active, rate)
                 return
             }
-            if (!isInterrupted) throw IOException("No usable AFSK audio input")
+            if (!isInterrupted) throw IOException(
+                if (requireUsbAudio) "No usable IC-7100 USB audio input" else "No usable AFSK audio input"
+            )
         } catch (cancelled: InterruptedException) {
             interrupt()
         } catch (error: Exception) {

@@ -20,14 +20,15 @@ import org.aprsdroid.app.settings.R
 
 @Suppress("DEPRECATION")
 open class AfskUploader @JvmOverloads constructor(
-    private val host: PacketServiceHost, prefs: PrefsWrapper, private val tag: String = "APRSdroid.Afsk"
+    private val host: PacketServiceHost, prefs: PrefsWrapper, private val tag: String = "APRSdroid.Afsk",
+    private val requireUsbAudio: Boolean = false
 ) : PacketBackend, AfskInWrapper.Receiver {
     private val frameLength = prefs.getStringInt("afsk.prefix", 200) * 1200 / 8 / 1000
-    protected val useBluetooth = prefs.getAfskBluetooth()
+    protected val useBluetooth = !requireUsbAudio && prefs.getAfskBluetooth()
     private val sampleRate = if (useBluetooth) 16000 else 22050
     private val output = prefs.getAfskOutput()
     private val audio = host.service.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val capture = AfskInWrapper(prefs.getAfskHQ(), audio, useBluetooth, sampleRate / 2, this)
+    private val capture = AfskInWrapper(prefs.getAfskHQ(), audio, useBluetooth, sampleRate / 2, this, requireUsbAudio)
     private val transmitting = AtomicBoolean()
     @Volatile protected var audioRunning = false
         private set
@@ -76,7 +77,8 @@ open class AfskUploader @JvmOverloads constructor(
         if (!transmitting.compareAndSet(false, true)) return false
         try {
             val usb = !useBluetooth && AfskAudioRoutes.hasUsbOutput(audio)
-            val stream = if (usb && output == AudioManager.STREAM_VOICE_CALL) AudioManager.STREAM_MUSIC else output
+            val stream = if (requireUsbAudio || (usb && output == AudioManager.STREAM_VOICE_CALL))
+                AudioManager.STREAM_MUSIC else output
             val nativeRate = AudioTrack.getNativeOutputSampleRate(stream)
             val rate = if (useBluetooth) sampleRate else if (nativeRate > 0) nativeRate else 48000
             val pcm = AfskEncoder.encodeMessagePCM(message, rate)
@@ -84,7 +86,8 @@ open class AfskUploader @JvmOverloads constructor(
                 pcm.size * 2, AudioTrack.MODE_STATIC)
             try {
                 if (track.state == AudioTrack.STATE_UNINITIALIZED) throw IOException("Unable to initialize AFSK playback")
-                if (usb) AfskAudioRoutes.preferUsb(audio, track)
+                if ((usb || requireUsbAudio) && !AfskAudioRoutes.preferUsb(audio, track) && requireUsbAudio)
+                    throw IOException("Connect one IC-7100 USB audio output")
                 val written = track.write(pcm, 0, pcm.size)
                 if (written != pcm.size || track.state != AudioTrack.STATE_INITIALIZED) {
                     throw IOException("AFSK playback buffered $written of ${pcm.size} samples")
@@ -106,6 +109,9 @@ open class AfskUploader @JvmOverloads constructor(
             val timeout = System.nanoTime() + samples.toLong() * 1_000_000_000L / rate + 2_000_000_000L
             var route = "unavailable"
             while (audioRunning && track.playbackHeadPosition < samples && System.nanoTime() < timeout) {
+                if (requireUsbAudio && android.os.Build.VERSION.SDK_INT >= 24 &&
+                    track.routedDevice?.id?.let { it != track.preferredDevice?.id } == true)
+                    throw IOException("IC-7100 playback left the USB audio route")
                 if (route == "unavailable") route = AfskAudioRoutes.output(track)
                 Thread.sleep(10)
             }

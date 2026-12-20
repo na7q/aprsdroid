@@ -89,6 +89,7 @@ class AprsService : Service(), PacketServiceHost {
         "ble" -> BluetoothLETnc(this, prefs)
         "usb" -> UsbTnc(this, prefs)
         "digirig" -> DigiRig(this, prefs)
+        "ic7100" -> DigiRig(this, prefs, ic7100 = true)
         else -> error("Unknown radio backend $name")
     }
 

@@ -18,10 +18,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import org.aprsdroid.app.settings.R
 
-class DigiRig(private val host: PacketServiceHost, prefs: PrefsWrapper) :
-    AfskUploader(host, prefs, "APRSdroid.Digirig") {
+class DigiRig(private val host: PacketServiceHost, prefs: PrefsWrapper, private val ic7100: Boolean = false) :
+    AfskUploader(host, prefs, if (ic7100) "APRSdroid.IC7100" else "APRSdroid.Digirig", requireUsbAudio = ic7100) {
 
-    private val ptt = UsbRadioPtt(host, prefs) { signalReady() }
+    private val ptt = UsbRadioPtt(host, prefs, ic7100) { signalReady() }
     private val started = AtomicBoolean()
 
     private fun signalReady() {
@@ -38,7 +38,8 @@ class DigiRig(private val host: PacketServiceHost, prefs: PrefsWrapper) :
         return false
     }
 
-    override fun withPtt(play: Runnable) = ptt.transmit({ audioRunning }, play = play::run)
+    override fun withPtt(play: Runnable) =
+        ptt.transmit({ audioRunning }, leadMillis = if (ic7100) 100 else 0, play = play::run)
 
     override fun stop() {
         try {

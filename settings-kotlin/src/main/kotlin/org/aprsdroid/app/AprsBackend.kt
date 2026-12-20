@@ -38,6 +38,7 @@ object AprsBackend {
         BackendInfo("afsk300.digirig", R.xml.backend_digirig, permissions = audio),
         BackendInfo("varahf.digirig", R.xml.backend_digirig, permissions = audio),
         BackendInfo("vox", 0, permissions = audio),
+        BackendInfo("ic7100", 0, permissions = audio),
         BackendInfo("tcp", R.xml.backend_tcp, PASSCODE_OPTIONAL),
         BackendInfo("bluetooth", R.xml.backend_bluetooth, permissions = bluetooth),
         BackendInfo("ble", R.xml.backend_ble, permissions = bluetooth),

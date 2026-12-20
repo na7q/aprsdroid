@@ -11,11 +11,12 @@ class AfskInWrapper(
     audio: AudioManager,
     bluetooth: Boolean,
     sampleRate: Int,
-    events: Receiver
+    events: Receiver,
+    requireUsbAudio: Boolean = false
 ) {
     interface Receiver : PacketCallback, PacketHandler, AfskDemodulator.Events
 
-    private val native = if (highQuality) null else try {
+    private val native = if (highQuality || requireUsbAudio) null else try {
         AudioBufferProcessor(events)
     } catch (error: LinkageError) {
         Log.w("APRSdroid.Afsk", "Native AFSK decoder unavailable, using the Java decoder", error)
@@ -23,7 +24,7 @@ class AfskInWrapper(
     }
 
     private val javaDecoder = if (native != null) null else AfskDemodulator(
-        audio, bluetooth, AfskAudioRoutes.inputSource(bluetooth), sampleRate, events, events
+        audio, bluetooth, AfskAudioRoutes.inputSource(bluetooth), sampleRate, events, events, requireUsbAudio
     )
 
     fun start() {
