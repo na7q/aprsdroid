@@ -12,7 +12,7 @@ import org.aprsdroid.app.settings.R
 
 class FixedPosition(private val host: LocationTrackingHost) : LocationTracker {
     private val alarmManager = host.context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val pendingIntent = PendingIntent.getBroadcast(host.context, 0, Intent(ALARM_ACTION),
+    private val pendingIntent = PendingIntent.getBroadcast(host.context, 0, Intent(ALARM_ACTION).setPackage(host.context.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private var hasStarted = false
     private var registered = false
@@ -27,7 +27,7 @@ class FixedPosition(private val host: LocationTrackingHost) : LocationTracker {
 
     override fun start(singleShot: Boolean): String {
         stop()
-        host.context.registerReceiver(receiver, IntentFilter(ALARM_ACTION))
+        host.context.registerAppReceiver(receiver, IntentFilter(ALARM_ACTION))
         registered = true
         val periodic = host.getBoolean("periodicposition", true)
         Log.d(TAG, "start: periodic=$periodic single=$singleShot")

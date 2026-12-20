@@ -99,8 +99,8 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
         ui.checkConfig()
         updateLinkStatus()
         ui.makeLaunchActivity(launchName)
-        registerReceiver(mic, IntentFilter(AprsService.MICLEVEL))
-        registerReceiver(link, IntentFilter().apply {
+        registerAppReceiver(mic, IntentFilter(AprsService.MICLEVEL))
+        registerAppReceiver(link, IntentFilter().apply {
             addAction(AprsService.SERVICE_STOPPED)
             addAction(AprsService.LINK_OFF)
             addAction(AprsService.LINK_ON)
@@ -184,7 +184,7 @@ class LogActivity : MainListActivity("log", R.id.log) {
     override fun onResume() {
         super.onResume()
         resumed = true
-        registerReceiver(loader, IntentFilter(AprsService.UPDATE))
+        registerAppReceiver(loader, IntentFilter(AprsService.UPDATE))
         loader.startTask(null)
     }
 
@@ -379,7 +379,7 @@ class StationActivity : StationHelper(R.string.app_sta) {
             emptyView = findViewById<View>(R.id.station_history_empty)
             adapter = posts
         }
-        registerReceiver(loader, IntentFilter(AprsService.UPDATE))
+        registerAppReceiver(loader, IntentFilter(AprsService.UPDATE))
         loader.startTask(null)
         for (id in listOf(R.id.map, R.id.qrzcom, R.id.aprsfi)) {
             findViewById<View>(id).setOnClickListener { ui.callAction(it.id, targetCall) }

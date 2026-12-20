@@ -477,7 +477,7 @@ internal class MapControllerUi(
     }
     fun startLoading() {
         if (!listening) {
-            activity.registerReceiver(receiver, IntentFilter(AprsService.UPDATE))
+            activity.registerAppReceiver(receiver, IntentFilter(AprsService.UPDATE))
             listening = true
         }
         receiver.startTask(null)

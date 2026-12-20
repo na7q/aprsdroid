@@ -1,5 +1,6 @@
 package org.aprsdroid.app
 
+import android.Manifest
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -126,7 +127,14 @@ class AprsService : Service(), PacketServiceHost {
             toastStart(R.string.service_start)
         }
 
-        foreground(prefs.getCallSsid())
+        try {
+            foreground(prefs.getCallSsid())
+        } catch (error: SecurityException) {
+            Log.w(TAG, "Foreground tracking could not start", error)
+            addPost(Post.TYPE_ERROR, getString(R.string.post_error), error.toString())
+            stopSelf()
+            return
+        }
         if (running) {
             publishHubStatus()
             if (primaryReady) posterStarted()
@@ -138,13 +146,13 @@ class AprsService : Service(), PacketServiceHost {
             val adapter = AprsBackend.createUploader(this, prefs)
             poster = adapter
             if (adapter.start()) posterStarted()
-            registerReceiver(messageReceiver, IntentFilter(MESSAGETX))
+            registerAppReceiver(messageReceiver, IntentFilter(MESSAGETX))
             receiverRegistered = true
         }
     }
 
     private fun foreground(text: String) {
-        val recordAudio = prefs.getProto() == "varahf" && prefs.getString("varahf.ptt", "vox") != "trusdx"
+        val recordAudio = Manifest.permission.RECORD_AUDIO in AprsBackend.defaultBackendPermissions(prefs)
         ServiceNotifier.start(this, text, recordAudio)
     }
     private fun toastStart(id: Int) = showToast(getString(id, prefs.getLocationSourceName(), prefs.getBackendName()))

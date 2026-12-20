@@ -1,5 +1,6 @@
 package org.aprsdroid.app
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -58,7 +59,10 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
 
     fun startAprsService(action: Int) {
         if (!checkConfig(true)) return
-        val permissions = AprsBackend.defaultBackendPermissions(prefs) + LocationSource.getPermissions(prefs)
+        val locationPermissions = LocationSource.getPermissions(prefs).ifEmpty {
+            if (Build.VERSION.SDK_INT >= 34) setOf(Manifest.permission.ACCESS_COARSE_LOCATION) else emptySet()
+        }
+        val permissions = AprsBackend.defaultBackendPermissions(prefs) + locationPermissions
         if (PermissionRequests.request(activity, permissions.toTypedArray(), action)) startService(action)
     }
 

@@ -92,7 +92,7 @@ internal class DigiRigPtt(private val host: PacketServiceHost, private val prefs
 
     fun start() {
         val filter = IntentFilter(permissionAction).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
-        service.registerReceiver(receiver, filter)
+        service.registerAppReceiver(receiver, filter)
         started = true
         for (candidate in manager.deviceList.values) {
             val id = "%04x:%04x".format(Locale.ROOT, candidate.vendorId, candidate.productId)

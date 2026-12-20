@@ -1,7 +1,7 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
-    id 'com.android.application' version '8.5.2'
-    id 'com.android.library' version '8.5.2' apply false
+    id 'com.android.application' version '8.13.2'
+    id 'com.android.library' version '8.13.2' apply false
     id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
     id 'com.github.triplet.play' version '3.10.1'
 }
@@ -40,10 +40,10 @@ def mapsApiKey() {
 android {
     namespace 'org.aprsdroid.app'
     ndkVersion '27.3.13750724'
-    compileSdkVersion 33
+    compileSdkVersion 36
 	defaultConfig {
 		minSdkVersion 21
-		targetSdkVersion 33
+		targetSdkVersion 36
 		versionName "$build_revision"
 		versionCode versionCodeDate()
 		resValue "string", "build_revision", "$build_revision"

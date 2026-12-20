@@ -50,7 +50,7 @@ class UsbTnc(private val host: PacketServiceHost, private val prefs: PrefsWrappe
 
     override fun start(): Boolean {
         if (running) return false
-        service.registerReceiver(receiver, IntentFilter(permissionAction).apply {
+        service.registerAppReceiver(receiver, IntentFilter(permissionAction).apply {
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         })
         running = true

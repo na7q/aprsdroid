@@ -36,7 +36,7 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
     private var weatherReports = emptyMap<String, HubWeather.Report>()
 
     init {
-        owner.registerReceiver(receiver, IntentFilter("org.aprsdroid.app.UPDATE"))
+        owner.registerAppReceiver(receiver, IntentFilter("org.aprsdroid.app.UPDATE"))
         reload()
     }
 

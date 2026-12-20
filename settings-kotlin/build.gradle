@@ -3,7 +3,7 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace 'org.aprsdroid.app.settings'
-    compileSdkVersion 33
+    compileSdkVersion 36
     useLibrary 'org.apache.http.legacy'
 
     compileOptions {

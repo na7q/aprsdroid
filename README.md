@@ -151,42 +151,27 @@ The Android application is built with Kotlin and Gradle. The build also packages
 Use a clean release build when preparing an APK for distribution.
 
 ### 📋 **Prerequisites**
-- ☕ **Java 11 JDK**
-- 🐙 **Git** for version control
-- 🗺️ **Google Maps API Key** ([Get yours here](https://developers.google.com/maps/documentation/android-sdk/start)) - *Optional, only if you want Google Maps support*
 
-### 🗝️ **Important Notice: Google Maps**
-> ⚠️ **This enhanced fork does NOT include the Google Maps API** for improved privacy and reduced dependencies. The app uses offline mapping solutions (MBTiles and MapsForge) instead. If you require Google Maps functionality, you can build the app from source and add your own API key following the build instructions below.
+- JDK 17 or 21, Git, and the Android SDK command-line tools.
+- Rust with Android targets for ARM and x86, in both 32- and 64-bit variants.
+- Optional Google Maps API key. Put `mapsApiKey=YOUR_KEY` in `local.properties` to use your own key.
 
-### 🚀 **Complete Build Instructions**
+### 🚀 **Build from source**
+
+With `ANDROID_HOME` pointing to your SDK and `sdkmanager` on your path:
 
 ```bash
-sudo apt-get install -y git openjdk-11-jdk vim-nox wget unzip
+sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724"
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+export VARA_ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
 
-cmdline_tool_file="commandlinetools-linux-6609375_latest.zip"
-export ANDROID_SDK_ROOT="$(pwd)/android"
-mkdir -p "${ANDROID_SDK_ROOT}"
-wget "https://dl.google.com/android/repository/${cmdline_tool_file}"
-unzip "${cmdline_tool_file}" -d "${ANDROID_SDK_ROOT}/cmdline-tools"
-rm -f "${cmdline_tool_file}"
-export PATH="${ANDROID_SDK_ROOT}/cmdline-tools/tools/bin:${PATH}"
-export PATH="${ANDROID_SDK_ROOT}/platform-tools:${PATH}"
-export PATH="${ANDROID_SDK_ROOT}/emulator:${PATH}"
-mkdir "${ANDROID_SDK_ROOT}/licenses"
-echo 24333f8a63b6825ea9c5514f83c2829b004d1fee > "${ANDROID_SDK_ROOT}/licenses/android-sdk-license"
-echo 84831b9409646a918e30573bab4c9c91346d8abd > "${ANDROID_SDK_ROOT}/licenses/android-sdk-preview-license"
-sdkmanager --install emulator 'system-images;android-24;default;armeabi-v7a'
-
-git clone https://github.com/na7q/aprsdroid/
+git clone --recurse-submodules https://github.com/na7q/aprsdroid.git
 cd aprsdroid
-git submodule update --init --recursive
-# replace AI... with your API key:
-echo "mapsApiKey=AI..." > local.properties
-# for a debug build:
 ./gradlew assembleDebug
-# for a release build:
-./gradlew assembleRelease
 ```
+
+The Gradle wrapper selects Gradle 8.13. The build compiles the VARA HF and MapLibre APRS native libraries for all four Android ABIs. Use `./gradlew clean assembleRelease` for a release APK. To sign it through Gradle, set `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` in your **user Gradle properties**. Installing over an existing APK requires that APK’s signing key and a compatible version code.
 
 ---
 
