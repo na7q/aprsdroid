@@ -16,7 +16,6 @@ import android.widget.ArrayAdapter
 import android.widget.AdapterView
 import android.widget.Switch
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -477,14 +476,14 @@ internal class MapControllerUi(
     }
     fun startLoading() {
         if (!listening) {
-            activity.registerAppReceiver(receiver, IntentFilter(AprsService.UPDATE))
+            PacketUpdates.subscribe(receiver)
             listening = true
         }
         receiver.startTask(null)
     }
     fun onDestroy() {
         destroyed = true
-        if (listening) activity.unregisterReceiver(receiver)
+        if (listening) PacketUpdates.unsubscribe(receiver)
     }
 
     private fun loadStations(): List<Station> {

@@ -187,8 +187,8 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
     }
 
     private fun updatedChoices() {
-        activity.sendBroadcast(Intent(AprsService.UPDATE))
         loading.onStartLoading()
+        PacketUpdates.notifyChanged()
     }
 
     private fun ageDialog() {
@@ -338,7 +338,10 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         val storage = StorageDatabase.open(activity)
         object : AsyncTask<Void, Void, Unit>() {
             override fun doInBackground(vararg args: Void?) = operation(storage)
-            override fun onPostExecute(resultUnit: Unit) { activity.sendBroadcast(result) }
+            override fun onPostExecute(resultUnit: Unit) {
+                if (result.action == AprsService.UPDATE) PacketUpdates.notifyChanged()
+                else activity.sendAppBroadcast(result)
+            }
         }.execute()
     }
 

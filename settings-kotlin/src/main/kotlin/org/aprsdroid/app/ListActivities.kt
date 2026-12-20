@@ -184,13 +184,13 @@ class LogActivity : MainListActivity("log", R.id.log) {
     override fun onResume() {
         super.onResume()
         resumed = true
-        registerAppReceiver(loader, IntentFilter(AprsService.UPDATE))
+        PacketUpdates.subscribe(loader)
         loader.startTask(null)
     }
 
     override fun onPause() {
         resumed = false
-        unregisterReceiver(loader)
+        PacketUpdates.unsubscribe(loader)
         super.onPause()
     }
 
@@ -379,7 +379,7 @@ class StationActivity : StationHelper(R.string.app_sta) {
             emptyView = findViewById<View>(R.id.station_history_empty)
             adapter = posts
         }
-        registerAppReceiver(loader, IntentFilter(AprsService.UPDATE))
+        PacketUpdates.subscribe(loader)
         loader.startTask(null)
         for (id in listOf(R.id.map, R.id.qrzcom, R.id.aprsfi)) {
             findViewById<View>(id).setOnClickListener { ui.callAction(it.id, targetCall) }
@@ -403,7 +403,7 @@ class StationActivity : StationHelper(R.string.app_sta) {
 
     override fun onDestroy() {
         closed = true
-        unregisterReceiver(loader)
+        PacketUpdates.unsubscribe(loader)
         stations.onDestroy()
         posts.changeCursor(null)
         super.onDestroy()

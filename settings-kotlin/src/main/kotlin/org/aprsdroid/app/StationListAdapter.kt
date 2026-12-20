@@ -3,7 +3,6 @@ package org.aprsdroid.app
 import android.app.ListActivity
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.database.Cursor
 import android.location.Location
 import android.text.format.DateUtils
@@ -36,7 +35,7 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
     private var weatherReports = emptyMap<String, HubWeather.Report>()
 
     init {
-        owner.registerAppReceiver(receiver, IntentFilter("org.aprsdroid.app.UPDATE"))
+        PacketUpdates.subscribe(receiver)
         reload()
     }
 
@@ -255,7 +254,7 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
 
     fun onDestroy() {
         destroyed = true
-        owner.unregisterReceiver(receiver)
+        PacketUpdates.unsubscribe(receiver)
         changeCursor(null)
     }
 

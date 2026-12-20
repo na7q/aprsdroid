@@ -611,7 +611,7 @@ class AprsService : Service(), PacketServiceHost {
             parsePacket(now, message, type)
             parseHud(message)
         }
-        sendBroadcast(Intent(UPDATE).putExtra(TYPE, type).putExtra(STATUS, message))
+        PacketUpdates.notifyChanged()
     }
 
     override fun postAddPost(type: Int, status: Int, message: String) {
@@ -658,14 +658,14 @@ class AprsService : Service(), PacketServiceHost {
 
     override fun postLinkOn(message: Int) {
         link_error = 0
-        sendBroadcast(Intent(LINK_ON).putExtra(LINK_INFO, message))
+        sendAppBroadcast(Intent(LINK_ON).putExtra(LINK_INFO, message))
         foreground(getString(R.string.status_linkon, getString(message)))
         handler.post { if (running && poster != null) publishHubStatus() }
     }
 
     override fun postLinkOff(message: Int) {
         link_error = message
-        sendBroadcast(Intent(LINK_OFF).putExtra(LINK_INFO, message))
+        sendAppBroadcast(Intent(LINK_OFF).putExtra(LINK_INFO, message))
         foreground(getString(R.string.status_linkoff, getString(message)))
         handler.post { if (running && poster != null) publishHubStatus() }
     }

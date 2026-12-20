@@ -151,7 +151,7 @@ open class AfskUploader @JvmOverloads constructor(
     override fun peak(peak_value: Short) = notifyMicLevel(peak_value / 330)
 
     override fun notifyMicLevel(level: Int) {
-        host.service.sendBroadcast(Intent("org.aprsdroid.app.MICLEVEL").putExtra("level", level))
+        host.service.sendAppBroadcast(Intent(AprsService.MICLEVEL).putExtra("level", level))
     }
 
     private fun log(message: String) {

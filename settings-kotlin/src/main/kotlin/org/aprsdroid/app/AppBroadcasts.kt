@@ -2,6 +2,7 @@ package org.aprsdroid.app
 
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 
@@ -11,4 +12,8 @@ internal fun Context.registerAppReceiver(receiver: BroadcastReceiver, filter: In
     } else {
         registerReceiver(receiver, filter)
     }
+}
+
+internal fun Context.sendAppBroadcast(intent: Intent) {
+    sendBroadcast(intent.setPackage(packageName))
 }
