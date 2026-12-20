@@ -249,7 +249,7 @@ class AprsService : Service(), PacketServiceHost {
     private fun scheduleObjectRepeatTick() {
         handler.removeCallbacks(objectRepeatTick)
         val next = (objectRepeats.values.map { minOf(it.nextAt, it.endAt) } +
-            objectDecays.values.map { it.nextAt }).min() ?: return
+            objectDecays.values.map { it.nextAt }).minOrNull() ?: return
         handler.postDelayed(objectRepeatTick, (next - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
     }
 
