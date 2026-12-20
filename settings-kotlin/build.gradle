@@ -1,10 +1,10 @@
 apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
+    namespace 'org.aprsdroid.app.settings'
     compileSdkVersion 33
     useLibrary 'org.apache.http.legacy'
-    buildToolsVersion '33.0.2'
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -20,7 +20,7 @@ android {
 }
 
 dependencies {
-    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.3.50'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
     implementation 'androidx.core:core:1.6.0'
     compileOnly files(rootProject.file("libs/javAPRSlib.jar"))
     compileOnly files(rootProject.file("libs/javAX25lib.jar"), rootProject.file("libs/jsoundmodem.jar"))
@@ -42,15 +42,6 @@ dependencies {
     }
 }
 
-// The app supplies the runtime stdlib required by MapLibre and Okio.
-configurations.matching { it.name.endsWith('CompileClasspath') }.all {
-    resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:1.3.50',
-        'org.jetbrains.kotlin:kotlin-stdlib-common:1.3.50',
-        'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.3.50',
-        'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.3.50'
-}
-
-tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     kotlinOptions.jvmTarget = '1.8'
-    kotlinOptions.freeCompilerArgs += ['-Xskip-metadata-version-check']
 }
