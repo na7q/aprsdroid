@@ -69,12 +69,4 @@
             android:text="@string/hub_no_stations" android:textColor="#B4BECF"
             android:textSize="15sp" />
     </FrameLayout>
-
-    <TextView
-        android:id="@id/aprs_link_status"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="4dp" android:paddingBottom="4dp"
-        android:textColor="#FFB7AF" android:textSize="13sp"
-        android:accessibilityLiveRegion="polite" android:visibility="gone" />
 </LinearLayout>

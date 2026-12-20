@@ -86,10 +86,6 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
             setProgress(intent.getIntExtra("level", 100) * 99)
         }
     }
-    private val link = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = updateLinkStatus()
-    }
-
     protected fun onContentViewLoaded() {
         registerForContextMenu(listView)
     }
@@ -97,27 +93,13 @@ open class MainListActivity(private val launchName: String, menuId: Int) : Loadi
     override fun onResume() {
         super.onResume()
         ui.checkConfig()
-        updateLinkStatus()
         ui.makeLaunchActivity(launchName)
         registerAppReceiver(mic, IntentFilter(AprsService.MICLEVEL))
-        registerAppReceiver(link, IntentFilter().apply {
-            addAction(AprsService.SERVICE_STOPPED)
-            addAction(AprsService.LINK_OFF)
-            addAction(AprsService.LINK_ON)
-        })
     }
 
     override fun onPause() {
         unregisterReceiver(mic)
-        unregisterReceiver(link)
         super.onPause()
-    }
-
-    private fun updateLinkStatus() {
-        val status = findViewById<TextView>(R.id.aprs_link_status)
-        val error = AprsService.link_error
-        status.visibility = if (error == 0) View.GONE else View.VISIBLE
-        if (error != 0) status.text = getString(R.string.status_linkoff, getString(error))
     }
 }
 

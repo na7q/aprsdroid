@@ -664,9 +664,13 @@ class AprsService : Service(), PacketServiceHost {
     }
 
     override fun postLinkOff(message: Int) {
+        val status = getString(R.string.status_linkoff, getString(message))
+        if (link_error != message) {
+            handler.post { addPost(Post.TYPE_ERROR, getString(message), status) }
+        }
         link_error = message
         sendAppBroadcast(Intent(LINK_OFF).putExtra(LINK_INFO, message))
-        foreground(getString(R.string.status_linkoff, getString(message)))
+        foreground(status)
         handler.post { if (running && poster != null) publishHubStatus() }
     }
 
