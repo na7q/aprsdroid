@@ -366,6 +366,7 @@ class AprsService : Service(), PacketServiceHost {
             locationSource.stop()
         }
         stopIgate()
+        igate.shutdownLocalSender()
         if (receiverRegistered) unregisterReceiver(messageReceiver)
         transmitter.shutdownNow()
         ServiceNotifier.stop(this)
@@ -427,7 +428,7 @@ class AprsService : Service(), PacketServiceHost {
     }
 
     private fun sendIsPacket(packet: String) {
-        if (igate.isConnectionRunning() && prefs.getBoolean("p.positiontois", false)) igate.handlePostSubmitData(packet)
+        if (prefs.getBoolean("p.positiontois", false)) igate.sendLocalPacket(packet)
     }
 
     private fun sendForwardedPacket(packet: String, status: String) {
