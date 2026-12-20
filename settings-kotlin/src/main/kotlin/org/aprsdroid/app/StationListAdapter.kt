@@ -43,7 +43,7 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
             view.findViewById<View>(R.id.station_symbol).visibility = if (recipient < 0) View.VISIBLE else View.GONE
             view.findViewById<View>(R.id.hub_message_icon).visibility = if (recipient < 0) View.GONE else View.VISIBLE
             if (recipient >= 0) {
-                bindHeardMessage(view, context, cursor, cursor.getString(recipient))
+                bindHeardPacket(view, context, cursor, cursor.getString(recipient))
                 return
             }
         }
@@ -151,10 +151,11 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         }
     }
 
-    private fun bindHeardMessage(view: View, context: Context, cursor: Cursor, recipient: String) {
+    private fun bindHeardPacket(view: View, context: Context, cursor: Cursor, recipient: String?) {
         view.setBackgroundColor(0)
-        view.findViewById<TextView>(R.id.station_call).text = context.getString(
-            R.string.hub_heard_route, cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL)), recipient)
+        val sender = cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL))
+        view.findViewById<TextView>(R.id.station_call).text =
+            if (recipient == null) sender else context.getString(R.string.hub_heard_route, sender, recipient)
         view.findViewById<TextView>(R.id.hub_station_age).apply {
             text = ageText(cursor.getLong(cursor.getColumnIndexOrThrow(Station.TS)))
             contentDescription = null
@@ -174,8 +175,9 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
     override fun load(intent: Intent?): Result {
         val request = query
         val since = System.currentTimeMillis() - prefs.getShowAge()
-        if (request.filter == HubFilter.HEARD_MESSAGES) {
-            return Result(request, HeardMessageFeed.load(database, myCall, since, request.search))
+        val statuses = request.filter == HubFilter.STATUSES
+        if (statuses || request.filter == HubFilter.HEARD_MESSAGES) {
+            return Result(request, HeardMessageFeed.load(database, myCall, since, request.search, statuses))
         }
         database.getStaPosition(myCall).use { cursor ->
             position = if (cursor.moveToFirst())

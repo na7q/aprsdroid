@@ -27,6 +27,10 @@
 <string name="hub_filter_objects">Objects</string>
 <string name="hub_filter_weather">Weather</string>
 <string name="hub_filter_heard_messages">Heard Messages</string>
+<string name="hub_filter_statuses">Status</string>
+<string name="hub_statuses_empty">No status packets heard</string>
+<string name="hub_statuses_no_results">No matching status packets</string>
+<string name="hub_statuses_search_hint">Callsign or status text</string>
 <string name="hub_filter_current">Filter · %1$s</string>
 <string name="hub_heard_route">%1$s → %2$s</string>
 <string name="hub_heard_empty">No messages to other stations heard</string>

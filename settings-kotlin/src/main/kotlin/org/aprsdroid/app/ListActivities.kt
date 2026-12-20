@@ -246,13 +246,19 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
         fun applyQuery() {
             val query = input.text.toString().trim()
             val messages = filter == HubFilter.HEARD_MESSAGES
+            val statuses = filter == HubFilter.STATUSES
             empty.setText(when {
-                query.isNotEmpty() -> if (messages) R.string.hub_heard_no_results else R.string.hub_no_results
-                messages -> R.string.hub_heard_empty
+                statuses -> if (query.isEmpty()) R.string.hub_statuses_empty else R.string.hub_statuses_no_results
+                messages -> if (query.isEmpty()) R.string.hub_heard_empty else R.string.hub_heard_no_results
+                query.isNotEmpty() -> R.string.hub_no_results
                 else -> R.string.hub_no_stations
             })
-            input.setHint(if (messages) R.string.hub_heard_search_hint else R.string.hub_search_hint)
-            sort.visibility = if (messages) View.GONE else View.VISIBLE
+            input.setHint(when {
+                statuses -> R.string.hub_statuses_search_hint
+                messages -> R.string.hub_heard_search_hint
+                else -> R.string.hub_search_hint
+            })
+            sort.visibility = if (messages || statuses) View.GONE else View.VISIBLE
             filterButton.text = getString(R.string.hub_filter_current, getString(filter.label))
             clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
             rows.filter(query, filter)
