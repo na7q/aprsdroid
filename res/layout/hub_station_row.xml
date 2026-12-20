@@ -72,6 +72,13 @@
             android:layout_marginTop="2dp"
             android:textColor="#AAB6C6"
             android:textSize="12sp" />
+        <Button
+            android:id="@+id/hub_weather_station_info"
+            style="@style/MessageFilterButton"
+            android:layout_marginTop="8dp"
+            android:focusable="false"
+            android:text="@string/app_sta"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
@@ -97,5 +104,12 @@
             android:gravity="end"
             android:textColor="#A7B2C3"
             android:textSize="12sp" />
+        <TextView
+            android:id="@+id/hub_weather_expand"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#B8CEF0"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

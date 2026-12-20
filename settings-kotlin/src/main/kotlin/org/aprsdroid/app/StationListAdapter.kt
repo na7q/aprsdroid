@@ -15,7 +15,8 @@ import org.aprsdroid.app.settings.R
 
 @Suppress("DEPRECATION")
 internal class StationListAdapter(private val owner: Context, private val prefs: PrefsWrapper,
-                         private val myCall: String, private val targetCall: String, private val mode: Int) :
+                         private val myCall: String, private val targetCall: String, private val mode: Int,
+                         private val openStationInfo: ((String) -> Unit)? = null) :
     SimpleCursorAdapter(owner, if (mode != SINGLE) R.layout.hub_station_row else R.layout.stationview, null,
         arrayOf(Station.CALL, Station.COMMENT, Station.QRG),
         intArrayOf(R.id.station_call, R.id.listmessage, R.id.station_qrg)),
@@ -30,6 +31,8 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
     class Query internal constructor(internal val search: String, internal val filter: HubFilter)
     data class Result(val query: Query, val cursor: Cursor, val weather: Map<String, HubWeather.Report> = emptyMap())
     @Volatile private var query = Query("", HubFilter.ALL)
+    private var displayedFilter = HubFilter.ALL
+    private var expandedWeatherCall: String? = null
     private var weatherReports = emptyMap<String, HubWeather.Report>()
 
     init {
@@ -117,7 +120,9 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         view.findViewById<TextView>(R.id.station_call).text = call
         view.findViewById<SymbolView>(R.id.station_symbol).setSymbol(
             symbol?.takeIf { it.length == 2 } ?: context.getString(R.string.default_symbol))
+        val weatherRow = displayedFilter == HubFilter.WEATHER
         val weather = weatherReports[call]
+        val readings = weather?.forHub(metric)
         view.findViewById<TextView>(R.id.hub_station_age).apply {
             text = ageText(weather?.time ?: timestamp)
             contentDescription = weather?.let { context.getString(R.string.hub_weather_age, text) }
@@ -141,13 +146,30 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
                 else context.getString(R.string.hub_speed_imperial, speed),
             course.takeIf { it > 0 }?.let { context.getString(R.string.hub_station_course, it) }
         )
+        val expanded = weatherRow && expandedWeatherCall == call
+        view.findViewById<TextView>(R.id.hub_weather_expand).apply {
+            visibility = if (weatherRow) View.VISIBLE else View.GONE
+            text = if (expanded) "▴" else "▾"
+            contentDescription = context.getString(if (expanded) R.string.hub_weather_collapse else R.string.hub_weather_expand)
+        }
+        val weatherSummary = if (weatherRow && !expanded) readings?.summary(context, metric).orEmpty() else ""
         view.findViewById<TextView>(R.id.hub_station_motion).apply {
-            text = weather?.display(context, metric) ?: motion.joinToString("  ·  ")
+            textSize = if (weatherRow) 14f else 12f
+            text = when {
+                expanded -> readings?.details(context, metric).orEmpty()
+                weatherRow -> weatherSummary
+                else -> motion.joinToString("  ·  ")
+            }
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
         view.findViewById<TextView>(R.id.listmessage).apply {
-            text = comment.orEmpty().trim()
+            text = if (!weatherRow || expanded || weatherSummary.isEmpty()) comment.orEmpty().trim() else ""
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        view.findViewById<View>(R.id.hub_weather_station_info).apply {
+            val action = openStationInfo
+            visibility = if (expanded && action != null) View.VISIBLE else View.GONE
+            setOnClickListener(if (expanded && action != null) View.OnClickListener { action(call) } else null)
         }
     }
 
@@ -167,6 +189,8 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         view.findViewById<View>(R.id.station_distage).visibility = View.GONE
         view.findViewById<View>(R.id.station_qrg).visibility = View.GONE
         view.findViewById<View>(R.id.hub_station_motion).visibility = View.GONE
+        view.findViewById<View>(R.id.hub_weather_expand).visibility = View.GONE
+        view.findViewById<View>(R.id.hub_weather_station_info).visibility = View.GONE
     }
 
     private fun ageText(timestamp: Long) = DateUtils.getRelativeTimeSpanString(
@@ -204,6 +228,7 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         }
         if ((owner as ListActivity).listView.hasTextFilter()) cursor.close()
         else {
+            displayedFilter = request.filter
             weatherReports = weather
             changeCursor(cursor)
         }
@@ -214,8 +239,16 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
 
     internal fun filter(search: String, filter: HubFilter) {
         if (search == query.search && filter == query.filter) return
+        if (filter != query.filter) expandedWeatherCall = null
         query = Query(search, filter)
         reload()
+    }
+
+    internal fun toggleWeather(call: String): Boolean {
+        if (displayedFilter != HubFilter.WEATHER) return false
+        expandedWeatherCall = call.takeUnless { it == expandedWeatherCall }
+        notifyDataSetChanged()
+        return true
     }
 
     fun reload() = receiver.startTask(null)

@@ -10,7 +10,7 @@ import org.aprsdroid.app.settings.R
 
 internal object HubWeather {
     private val windPrefix = Regex("""^([0-9.]{3})/([0-9.]{3})""")
-    private val fieldPrefix = Regex("""^(?:([csgtrpP])(-[0-9]{2}|[0-9. ]{3})|(h)([0-9. ]{2})|(b)([0-9. ]{5}))""")
+    private val fieldPrefix = Regex("""^(?:([csgtrpPLl])(-[0-9]{2}|[0-9. ]{3})|(h)([0-9. ]{2})|(b)([0-9. ]{5}))""")
     private val positionless = Regex("""^_[0-9]{8}""")
 
     data class Report(val time: Long, val fields: Map<Char, Int>) {
@@ -22,22 +22,80 @@ internal object HubWeather {
             }
         })
 
-        fun display(context: Context, metric: Boolean): String {
+        private fun temperature(context: Context, metric: Boolean) = fields['t']?.let {
+            if (metric) context.getString(R.string.hub_weather_c, (it - 32) * 5.0 / 9)
+            else context.getString(R.string.hub_weather_f, it)
+        }
+
+        private fun humidity(context: Context) = fields['h']?.let {
+            context.getString(R.string.hub_weather_humidity, if (it == 0) 100 else it)
+        }
+
+        private fun pressure(context: Context) =
+            fields['b']?.let { context.getString(R.string.hub_weather_pressure, it / 10.0) }
+
+        private fun wind(context: Context, metric: Boolean): String? {
+            val speed = fields['s']
             val direction = fields['c']?.takeIf { it in 0..360 }
                 ?.let { context.getString(R.string.hub_weather_direction, it) }
-            val wind = fields['s']?.let { speed(context, it, metric) }
-            val windInfo = listOfNotNull(direction, wind).joinToString(" ")
-            return listOfNotNull(
-                fields['t']?.let { if (metric) context.getString(R.string.hub_weather_c, (it - 32) * 5.0 / 9)
-                    else context.getString(R.string.hub_weather_f, it) },
-                windInfo.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.hub_weather_wind, it) },
-                fields['g']?.let { context.getString(R.string.hub_weather_gust, speed(context, it, metric)) },
-                fields['h']?.let { context.getString(R.string.hub_weather_humidity, if (it == 0) 100 else it) },
-                fields['b']?.let { context.getString(R.string.hub_weather_pressure, it / 10.0) },
-                rain(context, 'r', metric, R.string.hub_weather_rain_hour),
-                rain(context, 'p', metric, R.string.hub_weather_rain_day),
-                rain(context, 'P', metric, R.string.hub_weather_rain_midnight)
-            ).joinToString("  ·  ")
+            val windInfo = listOfNotNull(direction, speed?.let { speed(context, it, metric) }).joinToString(" ")
+            return windInfo.takeIf { it.isNotEmpty() }
+                ?.let { context.getString(R.string.hub_weather_wind, it) }
+        }
+
+        private fun gust(context: Context, metric: Boolean) =
+            fields['g']?.let { context.getString(R.string.hub_weather_gust, speed(context, it, metric)) }
+
+        private fun solar(context: Context) = (fields['l']?.plus(1000) ?: fields['L'])
+            ?.let { context.getString(R.string.hub_weather_solar, it) }
+
+        private fun rainReadings(context: Context, metric: Boolean) = listOfNotNull(
+            rain(context, 'r', metric, R.string.hub_weather_rain_hour),
+            rain(context, 'p', metric, R.string.hub_weather_rain_day),
+            rain(context, 'P', metric, R.string.hub_weather_rain_midnight)
+        )
+
+        fun display(context: Context, metric: Boolean) = (
+            listOfNotNull(temperature(context, metric), wind(context, metric), gust(context, metric),
+                humidity(context), pressure(context)) + rainReadings(context, metric) + listOfNotNull(solar(context))
+        ).joinToString("  ·  ")
+
+        fun forHub(metric: Boolean): Report = copy(fields = fields.filter { (key, value) ->
+            key in "hl" || (value != 0 && !(key == 't' && metric && value == 32))
+        })
+
+        fun summary(context: Context, metric: Boolean): String {
+            val primary = listOfNotNull(
+                temperature(context, metric),
+                humidity(context),
+                fields['s']?.let { context.getString(R.string.hub_weather_wind, speed(context, it, metric)) }
+            )
+            val readings = primary.ifEmpty {
+                listOfNotNull(
+                    pressure(context),
+                    rain(context, 'P', metric, R.string.hub_weather_rain_midnight),
+                    rain(context, 'p', metric, R.string.hub_weather_rain_day),
+                    rain(context, 'r', metric, R.string.hub_weather_rain_hour),
+                    gust(context, metric),
+                    solar(context),
+                    wind(context, metric)
+                ).take(2)
+            }
+            return readings.joinToString("  ·  ")
+        }
+
+        fun details(context: Context, metric: Boolean): String {
+            val temperature = temperature(context, metric)
+            val atmosphere = listOfNotNull(temperature, humidity(context), pressure(context))
+            val windReadings = listOfNotNull(wind(context, metric), gust(context, metric))
+            val firstLines = if (temperature != null && atmosphere.size == 1 && windReadings.isNotEmpty()) {
+                listOf(atmosphere + windReadings)
+            } else {
+                listOf(atmosphere, windReadings)
+            }
+            return (firstLines + listOf(rainReadings(context, metric), listOfNotNull(solar(context))))
+                .filter { it.isNotEmpty() }
+                .joinToString("\n") { it.joinToString("  ·  ") }
         }
 
         private fun rain(context: Context, key: Char, metric: Boolean, label: Int): String? =

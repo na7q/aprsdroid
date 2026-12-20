@@ -66,6 +66,9 @@
 <string name="hub_weather_rain_hour">Rain 1h %1$s</string>
 <string name="hub_weather_rain_day">Rain 24h %1$s</string>
 <string name="hub_weather_rain_midnight">Rain today %1$s</string>
+<string name="hub_weather_solar">Solar radiation %1$d W/m²</string>
+<string name="hub_weather_expand">Expand weather readings</string>
+<string name="hub_weather_collapse">Collapse weather readings</string>
 <string name="hub_weather_age">Weather report %1$s</string>
 <string name="hub_speed_metric">%1$.1f km/h</string>
 <string name="hub_speed_imperial">%1$.1f mph</string>

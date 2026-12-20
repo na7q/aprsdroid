@@ -212,7 +212,7 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
     private var filter = HubFilter.ALL
     private val rows by lazy {
         val call = prefs.getCallSsid()
-        StationListAdapter(this, prefs, call, call, StationListAdapter.NEIGHBORS)
+        StationListAdapter(this, prefs, call, call, StationListAdapter.NEIGHBORS, ui::openDetails)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -318,7 +318,8 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
 
     override fun onListItemClick(list: ListView, view: View, position: Int, id: Long) {
         val cursor = list.getItemAtPosition(position) as Cursor
-        ui.openDetails(cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL)))
+        val call = cursor.getString(cursor.getColumnIndexOrThrow(Station.CALL))
+        if (!rows.toggleWeather(call)) ui.openDetails(call)
     }
 }
 
