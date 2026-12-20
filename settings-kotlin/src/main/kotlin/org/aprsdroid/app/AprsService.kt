@@ -190,6 +190,15 @@ class AprsService : Service(), PacketServiceHost {
 
     private val publishedObjects by lazy { PublishedObjects(this) }
     private val objectPublisher by lazy { ObjectPublisher() }
+    private val statusSender by lazy { StatusSender() }
+    internal data class StatusRepeatSettings(val text: String, val intervalMinutes: Int, val durationMinutes: Int?)
+    private data class StatusRepeat(
+        val packet: APRSPacket,
+        val schedule: ObjectRepeatSchedule,
+        val settings: StatusRepeatSettings
+    )
+    private var statusRepeat: StatusRepeat? = null
+    private val statusRepeatTick = Runnable { repeatStatus() }
     private val objectRepeats = mutableMapOf<String, ObjectRepeatSchedule>()
     private val objectDecays = mutableMapOf<String, ObjectDecaySchedule>()
     private val objectRepeatTick = Runnable { repeatObjects() }
@@ -264,8 +273,66 @@ class AprsService : Service(), PacketServiceHost {
         scheduleObjectRepeatTick()
     }
 
-    override fun onBind(intent: Intent?): IBinder? =
-        if (intent?.action == OBJECT_PUBLISH_BIND) objectPublisher else null
+    override fun onBind(intent: Intent?): IBinder? = when (intent?.action) {
+        OBJECT_PUBLISH_BIND -> objectPublisher
+        STATUS_SEND_BIND -> statusSender
+        else -> null
+    }
+
+    internal inner class StatusSender : android.os.Binder() {
+        fun send(text: String, intervalMinutes: Int, durationMinutes: Int?): Boolean {
+            val body = AprsStatusReport.encode(text) ?: return false
+            if (!canPublishObjects() || intervalMinutes < 0 ||
+                (durationMinutes != null && (intervalMinutes == 0 || durationMinutes <= intervalMinutes))) return false
+            val path = Digipeater.parseList(prefs.getString("digi_path", "WIDE1-1"), true)
+            val packet = try {
+                Parser.parseBody(prefs.getCallSsid(), version, path, body)
+            } catch (error: Exception) {
+                Log.w(TAG, "Cannot encode APRS status", error)
+                return false
+            }
+            sendPacket(packet)
+            if (intervalMinutes > 0) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val intervalMs = intervalMinutes * 60_000L
+                val endAt = durationMinutes?.let { now + it * 60_000L } ?: Long.MAX_VALUE
+                statusRepeat = StatusRepeat(packet, ObjectRepeatSchedule(intervalMs, endAt, now),
+                    StatusRepeatSettings(body.drop(1), intervalMinutes, durationMinutes))
+                scheduleStatusRepeat()
+            }
+            return true
+        }
+
+        fun activeRepeat(): StatusRepeatSettings? = statusRepeat?.takeIf {
+            running && android.os.SystemClock.elapsedRealtime() < it.schedule.endAt &&
+                it.packet.sourceCall.equals(prefs.getCallSsid(), ignoreCase = true)
+        }?.settings
+
+        fun stopRepeating() = clearStatusRepeat()
+    }
+
+    private fun clearStatusRepeat() {
+        handler.removeCallbacks(statusRepeatTick)
+        statusRepeat = null
+    }
+
+    private fun scheduleStatusRepeat() {
+        handler.removeCallbacks(statusRepeatTick)
+        val repeat = statusRepeat?.schedule ?: return
+        val next = minOf(repeat.nextAt, repeat.endAt)
+        handler.postDelayed(statusRepeatTick, (next - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+    }
+
+    private fun repeatStatus() {
+        val (packet, repeat) = statusRepeat ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now >= repeat.endAt || !running || !packet.sourceCall.equals(prefs.getCallSsid(), ignoreCase = true)) {
+            clearStatusRepeat()
+            return
+        }
+        if (repeat.advance(now) && canPublishObjects()) sendPacket(packet)
+        scheduleStatusRepeat()
+    }
 
     internal inner class ObjectPublisher : android.os.Binder() {
         fun publish(name: String, latitude: Double, longitude: Double, symbol: String, comment: String): PublishedObject? {
@@ -353,6 +420,7 @@ class AprsService : Service(), PacketServiceHost {
 
     override fun onDestroy() {
         clearObjectRepeats()
+        clearStatusRepeat()
         val previous = poster
         running = false
         link_error = 0
@@ -624,6 +692,7 @@ class AprsService : Service(), PacketServiceHost {
         const val SERVICE = "$PACKAGE.SERVICE"
         const val SERVICE_ONCE = "$PACKAGE.ONCE"
         const val SERVICE_SEND_PACKET = "$PACKAGE.SEND_PACKET"
+        internal const val STATUS_SEND_BIND = "$PACKAGE.STATUS_SEND_BIND"
         internal const val OBJECT_PUBLISH_BIND = "$PACKAGE.OBJECT_PUBLISH_BIND"
         const val SERVICE_FREQUENCY = "$PACKAGE.FREQUENCY"
         const val SERVICE_STOP = "$PACKAGE.SERVICE_STOP"

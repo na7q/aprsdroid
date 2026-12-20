@@ -224,6 +224,8 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
         val capsule = findViewById<View>(R.id.message_search_capsule)
         val empty = findViewById<TextView>(android.R.id.empty)
         val sort = findViewById<TextView>(R.id.hub_sort)
+        val sendStatus = findViewById<View>(R.id.hub_send_status)
+        sendStatus.setOnClickListener { showStatusComposer(this) }
         val filterButton = findViewById<TextView>(R.id.hub_filter)
         filter = HubFilter.values().getOrElse(savedInstanceState?.getInt("hubFilter") ?: 0) { HubFilter.ALL }
         input.setText(savedInstanceState?.getString("hubQuery").orEmpty())
@@ -258,7 +260,8 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
                 messages -> R.string.hub_heard_search_hint
                 else -> R.string.hub_search_hint
             })
-            sort.visibility = if (messages || statuses) View.GONE else View.VISIBLE
+            sort.visibility = if (messages) View.GONE else View.VISIBLE
+            sendStatus.visibility = if (statuses) View.VISIBLE else View.GONE
             filterButton.text = getString(R.string.hub_filter_current, getString(filter.label))
             clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
             rows.filter(query, filter)
@@ -271,7 +274,20 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
             override fun afterTextChanged(text: Editable?) = applyQuery()
         })
         clear.setOnClickListener { input.text.clear() }
-        sort.setOnClickListener { ui.sortDialog() }
+        sort.setOnClickListener {
+            if (filter == HubFilter.STATUSES) {
+                val choices = arrayOf(getString(R.string.sort_newest), getString(R.string.hub_sort_oldest))
+                val selected = if (prefs.getBoolean("sort_status_oldest", false)) 1 else 0
+                AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme).setTitle(R.string.p_sortby)
+                    .setSingleChoiceItems(choices, selected) { dialog, option ->
+                        prefs.setBoolean("sort_status_oldest", option == 1)
+                        rows.reload()
+                        dialog.dismiss()
+                    }.show()
+            } else {
+                ui.sortDialog()
+            }
+        }
         filterButton.setOnClickListener { anchor ->
             val popup = android.widget.PopupMenu(this, anchor)
             for (option in HubFilter.values()) {

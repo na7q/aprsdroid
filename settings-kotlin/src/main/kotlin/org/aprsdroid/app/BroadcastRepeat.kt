@@ -93,6 +93,19 @@ internal fun loadComposerRepeat(kind: MessageKind, prefs: PrefsWrapper): Pair<Br
     return BroadcastRepeat.withDefaultTiming(mode, prefs) to false
 }
 
+internal fun RadioGroup.addScheduleOption(label: Int, last: Boolean = false) = RadioButton(context).apply {
+    id = View.generateViewId()
+    setText(label)
+    isAllCaps = false
+    setButtonDrawable(null as android.graphics.drawable.Drawable?)
+    setBackgroundResource(R.drawable.message_filter_background)
+    gravity = android.view.Gravity.CENTER
+    minHeight = (48 * resources.displayMetrics.density).toInt()
+    addView(this, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        if (!last) marginEnd = (4 * resources.displayMetrics.density).toInt()
+    })
+}
+
 internal fun showBroadcastRepeatSettings(context: Context, prefs: PrefsWrapper, initial: BroadcastRepeat,
                                          kind: MessageKind, initialCustom: Boolean,
                                          onSaved: (BroadcastRepeat, Boolean) -> Unit) {
@@ -105,22 +118,10 @@ internal fun showBroadcastRepeatSettings(context: Context, prefs: PrefsWrapper, 
         orientation = RadioGroup.HORIZONTAL
         form.addView(this)
     }
-    fun RadioGroup.addOption(label: Int, last: Boolean = false) = RadioButton(context).apply {
-        id = View.generateViewId()
-        setText(label)
-        isAllCaps = false
-        setButtonDrawable(null as android.graphics.drawable.Drawable?)
-        setBackgroundResource(R.drawable.message_filter_background)
-        gravity = android.view.Gravity.CENTER
-        minHeight = (48 * resources.displayMetrics.density).toInt()
-        addView(this, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            if (!last) marginEnd = (4 * resources.displayMetrics.density).toInt()
-        })
-    }
     val row = addRow()
     val modes = if (kind != MessageKind.GROUP) BroadcastRepeat.Mode.values().toList()
         else listOf(BroadcastRepeat.Mode.OFF, BroadcastRepeat.Mode.DECAY)
-    val options = modes.associateWith { row.addOption(it.label, it == modes.last()) }
+    val options = modes.associateWith { row.addScheduleOption(it.label, it == modes.last()) }
     var mode = initial.mode.takeIf { it in modes } ?: BroadcastRepeat.Mode.OFF
     val help = TextView(context)
     form.addView(help, LinearLayout.LayoutParams(
@@ -130,8 +131,8 @@ internal fun showBroadcastRepeatSettings(context: Context, prefs: PrefsWrapper, 
     val timingRow = addRow()
     (timingRow.layoutParams as LinearLayout.LayoutParams).topMargin =
         (12 * form.resources.displayMetrics.density).toInt()
-    val defaultTiming = timingRow.addOption(R.string.msg_repeat_default_timing)
-    val customTiming = timingRow.addOption(R.string.map_object_custom_time, last = true)
+    val defaultTiming = timingRow.addScheduleOption(R.string.msg_repeat_default_timing)
+    val customTiming = timingRow.addScheduleOption(R.string.map_object_custom_time, last = true)
     val defaultTimingSummary = TextView(context)
     form.addView(defaultTimingSummary, LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {

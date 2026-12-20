@@ -177,7 +177,8 @@ internal class StationListAdapter(private val owner: Context, private val prefs:
         val since = System.currentTimeMillis() - prefs.getShowAge()
         val statuses = request.filter == HubFilter.STATUSES
         if (statuses || request.filter == HubFilter.HEARD_MESSAGES) {
-            return Result(request, HeardMessageFeed.load(database, myCall, since, request.search, statuses))
+            return Result(request, HeardMessageFeed.load(database, myCall, since, request.search, statuses,
+                statuses && prefs.getBoolean("sort_status_oldest", false)))
         }
         database.getStaPosition(myCall).use { cursor ->
             position = if (cursor.moveToFirst())

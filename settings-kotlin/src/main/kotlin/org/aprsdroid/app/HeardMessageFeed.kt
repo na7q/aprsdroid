@@ -16,15 +16,16 @@ internal object HeardMessageFeed {
 
     private data class Heard(val sender: String, val recipient: String?, val body: String, val number: String?)
 
-    fun load(database: StorageDatabase, myCall: String, since: Long, query: String, statuses: Boolean): Cursor {
+    fun load(database: StorageDatabase, myCall: String, since: Long, query: String, statuses: Boolean, oldestFirst: Boolean = false): Cursor {
         val owner = myCall.substringBefore('-')
         val columns = arrayOf(Station._ID, Station.CALL, Station.TS, Station.COMMENT, Station.QRG, RECIPIENT)
         val rows = MatrixCursor(columns)
         val seen = mutableSetOf<Heard>()
         // TYPE_IG includes both sides of the iGate link. Only received entries qualify.
         val dataType = if (statuses) ">" else ":"
+        val outgoing = if (statuses) " OR (type = ${Post.TYPE_POST} AND substr(message, instr(message, ':') + 1, 1) = '>')" else ""
         database.getPosts(
-            "ts > ? AND (type = ? OR (type = ? AND status = ?)) " +
+            "ts > ? AND (type = ? OR (type = ? AND status = ?)$outgoing) " +
                 "AND instr(message, ':') > 0 AND substr(message, instr(message, ':') + 1, 1) IN (?, '}')",
             arrayOf(since.toString(), Post.TYPE_INCMG.toString(), Post.TYPE_IG.toString(),
                 "APRS-IS Received", dataType),
@@ -41,7 +42,16 @@ internal object HeardMessageFeed {
                     message.body, null, message.recipient))
             }
         }
-        return rows
+        if (!oldestFirst) return rows
+        val reversed = MatrixCursor(columns)
+        rows.use {
+            for (index in rows.count - 1 downTo 0) {
+                rows.moveToPosition(index)
+                reversed.addRow(arrayOf(rows.getLong(0), rows.getString(1), rows.getLong(2),
+                    rows.getString(3), null, rows.getString(5)))
+            }
+        }
+        return reversed
     }
 
     private fun decode(raw: String, statuses: Boolean): Heard? {

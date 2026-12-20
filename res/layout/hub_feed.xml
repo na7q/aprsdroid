@@ -41,6 +41,14 @@
             android:contentDescription="@string/p_sortby"
             android:textAllCaps="false" android:textColor="#B8CEF0"
             android:textSize="14sp" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <Button
+            android:id="@+id/hub_send_status"
+            style="@style/MessageFilterButton"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:text="@string/hub_send_status"
+            android:visibility="gone" />
     </LinearLayout>
 
     <FrameLayout
