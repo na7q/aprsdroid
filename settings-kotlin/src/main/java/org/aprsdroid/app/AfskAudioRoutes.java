@@ -25,10 +25,10 @@ final class AfskAudioRoutes {
         return device != null && track.setPreferredDevice(device);
     }
 
-    static void preferUsb(AudioManager manager, AudioRecord recorder) {
-        if (Build.VERSION.SDK_INT < 23) return;
+    static boolean preferUsb(AudioManager manager, AudioRecord recorder) {
+        if (Build.VERSION.SDK_INT < 23) return false;
         AudioDeviceInfo device = usbDevice(manager, AudioManager.GET_DEVICES_INPUTS);
-        if (device != null) recorder.setPreferredDevice(device);
+        return device != null && recorder.setPreferredDevice(device);
     }
 
     static boolean hasUsbOutput(AudioManager manager) {

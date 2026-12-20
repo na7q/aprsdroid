@@ -379,6 +379,7 @@
 <string name="p_afsk_vox">VOX</string>
 <string name="p_afsk_digirig">Digirig</string>
 <string name="p_afsk_trusdx">truSDX (USB CAT)</string>
+<string name="p_afsk_ic7100">Icom IC-7100 (USB audio + CI-V)</string>
 <!-- array of location sources -->
 <string name="p_source_manual">Manual Position</string>
 <string name="p_source_periodic">Periodic GPS/Network Position</string>

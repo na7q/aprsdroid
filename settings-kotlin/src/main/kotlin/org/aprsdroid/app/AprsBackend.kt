@@ -32,6 +32,8 @@ object AprsBackend {
         BackendInfo("afsk300", 0, permissions = audio),
         BackendInfo("varahf", 0, permissions = audio),
         BackendInfo("afsk300.trusdx", 0),
+        BackendInfo("afsk300.ic7100", 0, permissions = audio),
+        BackendInfo("varahf.ic7100", 0, permissions = audio),
         BackendInfo("varahf.trusdx", 0),
         BackendInfo("afsk300.digirig", R.xml.backend_digirig, permissions = audio),
         BackendInfo("varahf.digirig", R.xml.backend_digirig, permissions = audio),
@@ -65,6 +67,7 @@ object AprsBackend {
         val name = when (key) {
             "afsk300.ptt", "varahf.ptt" -> when (prefs.getString(key, "vox")) {
                 "trusdx" -> "$protocol.trusdx"
+                "ic7100" -> "$protocol.ic7100"
                 "digirig" -> "$protocol.digirig"
                 else -> protocol
             }

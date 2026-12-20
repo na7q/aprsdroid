@@ -79,6 +79,8 @@ class AprsService : Service(), PacketServiceHost {
         "afsk300" -> Afsk300Uploader(this, prefs, false)
         "varahf" -> VaraHfUploader(this, prefs, false)
         "afsk300.trusdx" -> TruSdxUploader(this) { openAfsk300Modem(prefs) }
+        "afsk300.ic7100" -> Afsk300Uploader(this, prefs, digiRig = false, ic7100 = true)
+        "varahf.ic7100" -> VaraHfUploader(this, prefs, digiRig = false, ic7100 = true)
         "varahf.trusdx" -> TruSdxUploader(this, ::openVaraHfModem)
         "afsk300.digirig" -> Afsk300Uploader(this, prefs, true)
         "varahf.digirig" -> VaraHfUploader(this, prefs, true)
