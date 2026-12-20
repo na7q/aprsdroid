@@ -7,8 +7,6 @@ import android.preference.PreferenceCategory
 import android.preference.PreferenceGroup
 import android.preference.PreferenceScreen
 import android.view.MenuItem
-import android.view.View
-import android.widget.TextView
 import org.aprsdroid.app.settings.R
 
 @Suppress("DEPRECATION")
@@ -28,23 +26,20 @@ abstract class XmlPreferenceActivity(private val preferencesXml: Int) : Preferen
         loadPreferences()
         listView.divider = null
         listView.clipToPadding = false
-        reserveUnlabeledHeaderSpace()
+        alignUnlabeledFirstGroup()
         SectionNavigation.attachSettingsNavigation(this, settingsUi, isMainSettings)
     }
 
-    private fun reserveUnlabeledHeaderSpace() {
+    private fun alignUnlabeledFirstGroup() {
         val screen = preferenceScreen
         if (isMainSettings || screen.preferenceCount == 0) return
         val first = screen.getPreference(0)
         if (first is PreferenceCategory && !first.title.isNullOrBlank()) return
 
         val list = listView
-        // Measure the existing category style so the gap follows the device font scale.
-        val header = layoutInflater.inflate(R.layout.settings_category, list, false) as TextView
-        header.text = " "
-        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        header.measure(unspecified, unspecified)
-        list.setPaddingRelative(list.paddingStart, list.paddingTop + header.measuredHeight,
+        // Match where a category label starts, without reserving a whole label row.
+        val labelInset = layoutInflater.inflate(R.layout.settings_category, list, false).paddingTop
+        list.setPaddingRelative(list.paddingStart, list.paddingTop + labelInset,
             list.paddingEnd, list.paddingBottom)
     }
 
