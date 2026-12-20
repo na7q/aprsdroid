@@ -17,7 +17,7 @@ allprojects {
 
 ext {
 	build_date = "${new Date().format('yyyy-MM-dd')}"
-	build_revision = "2.0-rc2"
+	build_revision = "2.0-rc3"
 	build_version = "APRSdroid ${build_revision} ${build_date}"
 }
 
