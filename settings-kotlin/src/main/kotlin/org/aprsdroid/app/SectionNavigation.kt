@@ -153,7 +153,7 @@ internal object SectionNavigation {
         val listener = object : View.OnAttachStateChangeListener {
             @Suppress("DEPRECATION")
             override fun onViewAttachedToWindow(view: View) {
-                val filter = IntentFilter(AprsService.MESSAGE)
+                val filter = IntentFilter(AprsService.MESSAGES_CHANGED)
                 if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 else context.registerReceiver(receiver, filter)
                 receiver.startTask(null)

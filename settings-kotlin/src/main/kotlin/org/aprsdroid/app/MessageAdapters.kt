@@ -24,7 +24,7 @@ abstract class MessageCursorAdapter(
     private var destroyed = false
 
     protected fun startLoading() {
-        owner.registerAppReceiver(receiver, IntentFilter("org.aprsdroid.app.MESSAGE"))
+        owner.registerAppReceiver(receiver, IntentFilter(AprsService.MESSAGES_CHANGED))
         reload()
     }
 

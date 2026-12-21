@@ -721,6 +721,7 @@ class AprsService : Service(), PacketServiceHost {
         const val LINK_INFO = "$PACKAGE.LINK_INFO"
         const val UPDATE = "$PACKAGE.UPDATE"
         const val MESSAGE = "$PACKAGE.MESSAGE"
+        internal const val MESSAGES_CHANGED = "$PACKAGE.MESSAGES_CHANGED"
         const val MESSAGETX = "$PACKAGE.MESSAGETX"
         private const val SEND_PENDING_MESSAGES = "$PACKAGE.SEND_PENDING_MESSAGES"
         const val API_VERSION = "api_version"
@@ -736,7 +737,7 @@ class AprsService : Service(), PacketServiceHost {
         const val IGATE_STOP = "$PACKAGE.IGATE_STOP"
         const val API_VERSION_CODE = 1
 
-        @JvmField val MSG_PRIV_INTENT = Intent(MESSAGE).setPackage(PACKAGE)
+        @JvmField val MSG_PRIV_INTENT = Intent(MESSAGES_CHANGED).setPackage(PACKAGE)
         @JvmField val MSG_TX_PRIV_INTENT = Intent(SEND_PENDING_MESSAGES).setPackage(PACKAGE)
         @JvmField @Volatile var running = false
         @JvmField @Volatile var link_error = 0

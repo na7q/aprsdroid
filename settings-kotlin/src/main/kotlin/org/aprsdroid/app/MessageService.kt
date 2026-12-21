@@ -30,18 +30,19 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
                               kind: MessageKind = MessageKind.DIRECT, call: String = source) {
         val stored = database.addMessage(timestamp, source, message, kind, call)
         if (kind != MessageKind.DIRECT && !stored) return
+        if (stored) notifyUpdated()
         if (stored && kind != MessageKind.BULLETIN) {
             ServiceNotifier.notifyMessage(host.service, prefs.prefs, call,
                 if (kind == MessageKind.DIRECT) message.messageBody else "$source: ${message.messageBody}", kind)
         }
-        host.service.sendBroadcast(Intent(MESSAGE_ACTION)
+        host.service.sendBroadcast(Intent(AprsService.MESSAGE)
             .putExtra("source", source)
             .putExtra("dest", message.targetCallsign)
             .putExtra("body", message.messageBody))
     }
 
     private fun notifyUpdated() {
-        host.service.sendBroadcast(Intent(MESSAGE_ACTION).setPackage(host.service.packageName))
+        host.service.sendBroadcast(AprsService.MSG_PRIV_INTENT)
     }
 
     fun handleMessage(timestamp: Long, packet: APRSPacket, message: MessagePacket, usedDigi: String) {
@@ -183,10 +184,6 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (nextRun != Long.MAX_VALUE) {
             host.handler.postDelayed(pendingSender, (nextRun + 999) / 1000 * 1000)
         }
-    }
-
-    private companion object {
-        const val MESSAGE_ACTION = "org.aprsdroid.app.MESSAGE"
     }
 }
 
