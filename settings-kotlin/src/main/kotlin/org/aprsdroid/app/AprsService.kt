@@ -149,7 +149,7 @@ class AprsService : Service(), PacketServiceHost {
             val adapter = AprsBackend.createUploader(this, prefs)
             poster = adapter
             if (adapter.start()) posterStarted()
-            registerAppReceiver(messageReceiver, IntentFilter(MESSAGETX))
+            registerAppReceiver(messageReceiver, IntentFilter(SEND_PENDING_MESSAGES))
             receiverRegistered = true
         }
     }
@@ -722,6 +722,7 @@ class AprsService : Service(), PacketServiceHost {
         const val UPDATE = "$PACKAGE.UPDATE"
         const val MESSAGE = "$PACKAGE.MESSAGE"
         const val MESSAGETX = "$PACKAGE.MESSAGETX"
+        private const val SEND_PENDING_MESSAGES = "$PACKAGE.SEND_PENDING_MESSAGES"
         const val API_VERSION = "api_version"
         const val CALLSIGN = "callsign"
         const val TYPE = "type"
@@ -736,7 +737,7 @@ class AprsService : Service(), PacketServiceHost {
         const val API_VERSION_CODE = 1
 
         @JvmField val MSG_PRIV_INTENT = Intent(MESSAGE).setPackage(PACKAGE)
-        @JvmField val MSG_TX_PRIV_INTENT = Intent(MESSAGETX).setPackage(PACKAGE)
+        @JvmField val MSG_TX_PRIV_INTENT = Intent(SEND_PENDING_MESSAGES).setPackage(PACKAGE)
         @JvmField @Volatile var running = false
         @JvmField @Volatile var link_error = 0
 

@@ -12,6 +12,7 @@ internal object OutgoingMessages {
         context.sendBroadcast(Intent(AprsService.MESSAGETX)
             .putExtra(AprsService.SOURCE, prefs.getCallSsid())
             .putExtra(AprsService.DEST, destination).putExtra(AprsService.BODY, text))
+        context.sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
         context.sendBroadcast(AprsService.MSG_PRIV_INTENT)
     }
 }
