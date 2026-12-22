@@ -5,12 +5,38 @@ internal object MessagePacketParts {
     fun split(text: String, limit: Int): List<String> {
         if (text.toByteArray(Charsets.UTF_8).size <= limit) return listOf(text)
 
+        return requireNotNull(splitNumbered(text, limit, ""))
+    }
+
+    @JvmStatic
+    fun splitFor(destination: String, text: String, limit: Int, repeatSmsRoute: Boolean): List<String>? {
+        if (!repeatSmsRoute || !destination.equals("SMS", ignoreCase = true)) return split(text, limit)
+        if (text.toByteArray(Charsets.UTF_8).size <= limit) return listOf(text)
+        val separator = text.indexOf(' ')
+        if (separator < 2 || !text.startsWith('@')) return null
+        val route = text.substring(0, separator)
+        if (route.any { it.isWhitespace() }) return null
+        val body = text.substring(separator + 1)
+        if (body.isBlank()) return null
+        return splitNumbered(body, limit, "$route ")
+    }
+
+    @JvmStatic
+    fun joinOutgoing(parts: List<String>): String {
+        val route = parts.first().takeIf { it.startsWith('@') }?.substringBefore(' ')?.plus(" ").orEmpty()
+        return route + parts.joinToString("") { it.removePrefix(route).substringAfter(' ') }
+    }
+
+    private fun splitNumbered(text: String, limit: Int, prefix: String): List<String>? {
+        val prefixBytes = prefix.toByteArray(Charsets.UTF_8).size
         var digits = 1
         while (true) {
-            val chunks = splitBody(text, limit - (2 * digits + 2))
+            val capacity = limit - prefixBytes - (2 * digits + 2)
+            if (capacity < 4) return null
+            val chunks = splitBody(text, capacity)
             val total = chunks.size
             if (total.toString().length <= digits) {
-                return chunks.mapIndexed { index, chunk -> "${index + 1}/$total $chunk" }
+                return chunks.mapIndexed { index, chunk -> "$prefix${index + 1}/$total $chunk" }
             }
             digits = total.toString().length
         }

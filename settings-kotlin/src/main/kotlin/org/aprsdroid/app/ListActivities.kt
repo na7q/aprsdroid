@@ -986,6 +986,14 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         val cursor = ui.cursor(item.menuInfo) ?: return false
         val type = cursor.getInt(Message.COLUMN_TYPE)
         val id = cursor.getLong(0)
+        val multipart = cursor.getColumnIndex(Message.MULTIPART_ID)
+        if (multipart >= 0 && !cursor.isNull(multipart) &&
+            (item.itemId == R.id.abort || item.itemId == R.id.resend)) {
+            database.updateMultipartMessage(id, resend = item.itemId == R.id.resend)
+            sendBroadcast(AprsService.MSG_TX_PRIV_INTENT)
+            sendBroadcast(AprsService.MSG_PRIV_INTENT)
+            return true
+        }
         when (item.itemId) {
             R.id.copy -> (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setText(cursor.getString(Message.COLUMN_TEXT))
@@ -1040,7 +1048,10 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         val parts = if (bulletinMessage) {
             if (text.toByteArray(Charsets.UTF_8).size > packetLimit) return
             listOf(text)
-        } else MessagePacketParts.split(text, packetLimit)
+        } else messageParts(destination, text) ?: run {
+            input.error = getString(R.string.msg_sms_split_invalid)
+            return
+        }
         val pathOverride = if (composing && bulletinMessage) {
             val normalized = MessageBulletins.normalizeDigiPath(bulletinDigiPath.text.toString())
             if (normalized == null) {
@@ -1065,16 +1076,23 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         }
     }
 
+    private fun messageParts(destination: String, text: String): List<String>? =
+        MessagePacketParts.splitFor(destination, text, packetLimit,
+            messageKind == MessageKind.DIRECT && prefs.getBoolean("p.sms_repeat_route", true))
+
     override fun afterTextChanged(text: Editable?) {
         val draft = input.text.toString()
         val bytes = draft.toByteArray(Charsets.UTF_8).size
-        val overLimit = bulletinMessage && bytes > packetLimit
+        val destination = if (composing) recipient.text.toString() else targetCall
+        val parts = if (bulletinMessage) 1 else messageParts(destination, draft)?.size
+        val overLimit = (bulletinMessage && bytes > packetLimit) || parts == null
         send.isEnabled = draft.isNotEmpty() && !overLimit &&
             (!composing || bulletinMessage || recipient.text.isNotEmpty())
         send.alpha = if (send.isEnabled) 1f else 0.38f
         count.setTextColor(if (overLimit) 0xFFFF9999.toInt() else 0xFFB4BECF.toInt())
-        val parts = if (bulletinMessage) 1 else MessagePacketParts.split(draft, packetLimit).size
-        count.text = if (parts == 1) {
+        count.text = if (parts == null) {
+            getString(R.string.msg_sms_split_invalid)
+        } else if (parts == 1) {
             getString(R.string.msg_character_count, bytes, packetLimit)
         } else {
             resources.getQuantityString(R.plurals.msg_packet_count, parts, parts)

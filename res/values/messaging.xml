@@ -87,4 +87,14 @@
         <item quantity="one">First retry after %1$d seconds, %2$d retry total</item>
         <item quantity="other">First retry after %1$d seconds, %2$d retries total</item>
     </plurals>
+    <string name="msg_packet_details">Packet details</string>
+    <string name="msg_parts_acked">%1$d of %2$d ACKed ▸</string>
+    <string name="msg_parts_sent">%1$d of %2$d sent ▸</string>
+    <string name="msg_part_detail">Part %1$d · %2$s · %3$s</string>
+    <string name="msg_part_retry_count">Retries: %1$d</string>
+    <string name="msg_part_waiting_ack">Waiting for ACK</string>
+    <string name="msg_part_unconfirmed">Unconfirmed</string>
+    <string name="p_sms_repeat_route">SMS Gateway @ Prefix on Split Messages</string>
+    <string name="p_sms_repeat_route_summary">When a message to SMS is split, include the @number or @alias in every part so the gateway can deliver it.</string>
+    <string name="msg_sms_split_invalid">Long SMS messages need a short @number or @alias followed by a space and message text.</string>
 </resources>

@@ -1,5 +1,6 @@
 package org.aprsdroid.app
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -40,7 +41,7 @@ abstract class MessageCursorAdapter(
 
     override fun cancel(result: Cursor) = result.close()
 
-    fun onDestroy() {
+    open fun onDestroy() {
         destroyed = true
         owner.unregisterReceiver(receiver)
         changeCursor(null)
@@ -129,6 +130,8 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         startLoading()
     }
 
+    private var packetDetails: AlertDialog? = null
+    private var detailsId: Long? = null
     private var threadVisible = false
     private var rollingGroupFilter = kind == MessageKind.GROUP && database.useRollingGroupFilter()
 
@@ -146,6 +149,10 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
     override fun finish(result: Cursor) {
         super.finish(result)
         if (threadVisible) markLoadedMessagesRead()
+        val id = detailsId ?: return
+        val parts = (cursor as? MultipartMessageCursor)?.parts(id).orEmpty()
+        if (parts.isEmpty()) packetDetails?.dismiss()
+        else packetDetails?.setMessage(partDetails(parts))
     }
 
     private fun markLoadedMessagesRead() {
@@ -159,7 +166,46 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         }
     }
 
-    override fun load(intent: Intent?): Cursor = database.getMessages(targetCall, kind).apply { count }
+    override fun load(intent: Intent?): Cursor =
+        MultipartMessageCursor.collapse(database.getMessages(targetCall, kind))
+
+    override fun onDestroy() {
+        packetDetails?.dismiss()
+        super.onDestroy()
+    }
+
+    private fun partDetails(parts: List<OutgoingMessagePart>): String =
+        parts.mapIndexed { index, part ->
+            val state = when (part.type) {
+                Message.TYPE_OUT_ACKED -> if (part.acked) R.string.msg_acknowledged else R.string.msg_sent
+                Message.TYPE_OUT_SENT -> if (part.expectsAck) R.string.msg_part_unconfirmed else R.string.msg_sent
+                Message.TYPE_OUT_REJECTED -> R.string.msg_rejected
+                Message.TYPE_OUT_ABORTED -> R.string.msg_stopped
+                else -> when {
+                    part.attempts == 0 -> R.string.msg_queued
+                    part.expectsAck -> R.string.msg_part_waiting_ack
+                    else -> R.string.msg_broadcast_repeating
+                }
+            }
+            val retries = context.getString(R.string.msg_part_retry_count, (part.attempts - 1).coerceAtLeast(0))
+            context.getString(R.string.msg_part_detail, index + 1, context.getString(state), retries)
+        }.joinToString("\n")
+
+    private fun showPacketDetails(id: Long) {
+        val parts = (cursor as? MultipartMessageCursor)?.parts(id).orEmpty()
+        if (parts.isEmpty()) return
+        packetDetails?.dismiss()
+        detailsId = id
+        packetDetails = AlertDialog.Builder(context, R.style.RoundedAlertDialogTheme)
+            .setTitle(R.string.msg_packet_details)
+            .setMessage(partDetails(parts))
+            .setPositiveButton(android.R.string.ok, null)
+            .setOnDismissListener {
+                packetDetails = null
+                detailsId = null
+            }
+            .show()
+    }
 
     override fun bindView(view: View, context: Context, cursor: Cursor) {
         val type = cursor.getInt(Message.COLUMN_TYPE)
@@ -192,6 +238,21 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
         view.findViewById<View>(R.id.message_receipt).visibility =
             if (acknowledged) View.VISIBLE else View.GONE
         val status = view.findViewById<TextView>(R.id.liststatus)
+        val id = cursor.getLong(0)
+        val parts = (cursor as? MultipartMessageCursor)?.parts(id).orEmpty()
+        if (parts.isNotEmpty()) {
+            view.findViewById<View>(R.id.message_receipt).visibility = View.GONE
+            val expectsAck = parts.any { it.expectsAck }
+            val completed = if (expectsAck) parts.count { it.acked } else parts.count { it.attempts > 0 }
+            status.text = context.getString(
+                if (expectsAck) R.string.msg_parts_acked else R.string.msg_parts_sent, completed, parts.size
+            )
+            status.visibility = View.VISIBLE
+            status.setOnClickListener { showPacketDetails(id) }
+            return
+        }
+        status.setOnClickListener(null)
+        status.isClickable = false
         status.text = when (type) {
             Message.TYPE_OUT_NEW -> if (attempts == 0) context.getString(R.string.msg_queued)
                 else if (kind == MessageKind.GROUP) {

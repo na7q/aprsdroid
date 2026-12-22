@@ -70,4 +70,10 @@
 		android:defaultValue="false" />
 
 
+    <CheckBoxPreference
+        android:key="p.sms_repeat_route"
+        android:title="@string/p_sms_repeat_route"
+        android:summary="@string/p_sms_repeat_route_summary"
+        android:defaultValue="true" />
+
 </PreferenceScreen>

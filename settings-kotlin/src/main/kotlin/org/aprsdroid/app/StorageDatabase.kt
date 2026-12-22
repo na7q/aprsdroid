@@ -145,6 +145,7 @@ class StorageDatabase(context: Context) :
         const val REPEAT_EXTRA = "repeat_extra"
         const val REPEAT_CONFIGURED = "repeat_configured"
         const val GROUP_LAST_HEARD = "group_last_heard"
+        const val MULTIPART_ID = "multipart_id"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -192,6 +193,7 @@ class StorageDatabase(context: Context) :
         addDigiPathOverrideColumn(db)
         addRepeatExtraColumn(db)
         addRepeatConfiguredColumn(db)
+        addMultipartColumn(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -210,6 +212,12 @@ class StorageDatabase(context: Context) :
         if (from < 9 && to >= 9) addDigiPathOverrideColumn(db)
         if (from < 10 && to >= 10) addRepeatExtraColumn(db)
         if (from < 11 && to >= 11) addRepeatConfiguredColumn(db)
+        if (from < 12 && to >= 12) addMultipartColumn(db)
+    }
+
+    private fun addMultipartColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.MULTIPART_ID} INTEGER")
+        db.execSQL(TABLE_INDEX.format(Message.TABLE, Message.MULTIPART_ID))
     }
 
     private fun addRepeatConfiguredColumn(db: SQLiteDatabase) {
@@ -482,7 +490,8 @@ class StorageDatabase(context: Context) :
     fun getMessages(call: String, kind: MessageKind): Cursor {
         val selection = "call = ? AND is_group = ?"
         val args = arrayOf(call, kind.id.toString())
-        val columns = Message.COLUMNS + arrayOf(Message.REPEAT_LIMIT, Message.REPEAT_EXTRA, Message.REPEAT_CONFIGURED)
+        val columns = Message.COLUMNS + arrayOf(Message.REPEAT_LIMIT, Message.REPEAT_EXTRA,
+            Message.REPEAT_CONFIGURED, Message.MULTIPART_ID)
         if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
             return readableDatabase.query(Message.TABLE, columns, selection,
                 args, null, null, "_id ASC", null)
@@ -531,8 +540,10 @@ class StorageDatabase(context: Context) :
                     repeat_mode = 0, repeat_extra = 0 WHERE call = ? AND is_group = ? AND type = 2""",
                     arrayOf(call, kind.id.toString()))
             }
+            var multipartId: Long? = null
             for (part in parts) {
-                addMessage(ContentValues().apply {
+                val id = addMessage(ContentValues().apply {
+                    multipartId?.let { put(Message.MULTIPART_ID, it) }
                     put(Message.TS, timestamp)
                     put(Message.RETRYCNT, 0)
                     put(Message.CALL, call)
@@ -551,6 +562,10 @@ class StorageDatabase(context: Context) :
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
                     put(Message.TEXT, part)
                 })
+                if (parts.size > 1 && multipartId == null) {
+                    multipartId = id
+                    updateMessage(id, ContentValues().apply { put(Message.MULTIPART_ID, id) })
+                }
             }
             db.setTransactionSuccessful()
         } finally {
@@ -563,6 +578,23 @@ class StorageDatabase(context: Context) :
 
     fun updateMessage(id: Long, values: ContentValues): Int =
         writableDatabase.update(Message.TABLE, values, "_id = ?", arrayOf(id.toString()))
+
+    internal fun updateMultipartMessage(id: Long, resend: Boolean) {
+        val selection = if (resend) {
+            "${Message.TYPE} != ? OR ${Message.MSGID} IS NULL OR ${Message.MSGID} = ''"
+        } else {
+            "${Message.TYPE} = ?"
+        }
+        val type = if (resend) Message.TYPE_OUT_ACKED else Message.TYPE_OUT_NEW
+        writableDatabase.update(Message.TABLE, ContentValues().apply {
+            put(Message.TYPE, if (resend) Message.TYPE_OUT_NEW else Message.TYPE_OUT_ABORTED)
+            if (resend) {
+                put(Message.RETRYCNT, 0)
+                put(Message.REPEAT_END, 0)
+                put(Message.TS, System.currentTimeMillis())
+            }
+        }, "${Message.MULTIPART_ID} = ? AND ($selection)", arrayOf(id.toString(), type.toString()))
+    }
 
     fun updateMessageType(id: Long, type: Int): Int =
         updateMessage(id, ContentValues().apply { put(Message.TYPE, type) })
@@ -626,7 +658,7 @@ class StorageDatabase(context: Context) :
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 11
+        private const val DB_VERSION = 12
         private const val GROUP_REPEAT_WINDOW_MS = 35 * 60_000L
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"

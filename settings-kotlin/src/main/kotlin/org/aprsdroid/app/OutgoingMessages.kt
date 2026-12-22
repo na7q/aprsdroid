@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import org.aprsdroid.app.settings.R
 
 internal object OutgoingMessages {
@@ -23,8 +24,12 @@ class MessageReplyReceiver : BroadcastReceiver() {
         val call = intent.dataString?.takeIf { it.isNotBlank() } ?: return
         val text = RemoteInput.getResultsFromIntent(intent)
             ?.getCharSequence(ServiceNotifier.REPLY_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return
-        val parts = MessagePacketParts.split(text, context.resources.getInteger(R.integer.aprs_message_limit))
         val prefs = PrefsWrapper(context)
+        val parts = MessagePacketParts.splitFor(call, text, context.resources.getInteger(R.integer.aprs_message_limit),
+            prefs.getBoolean("p.sms_repeat_route", true)) ?: run {
+            Toast.makeText(context, R.string.msg_sms_split_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
         StorageDatabase.open(context).queueOutgoingMessage(call, parts,
             !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT, BroadcastRepeat.defaultFor(MessageKind.DIRECT, prefs))
         OutgoingMessages.announce(context, prefs, call, text)
