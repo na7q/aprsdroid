@@ -49,6 +49,7 @@
 <string name="hub_heard_no_results">No matching heard messages</string>
 <string name="hub_heard_search_hint">Sender, recipient, or message</string>
 <string name="hub_sort_button">Sort</string>
+<string name="hub_time">Time</string>
 <string name="hub_search_hint">Callsign, comment, frequency</string>
 <string name="hub_no_results">No matching stations</string>
 <string name="hub_no_stations">No stations heard yet</string>

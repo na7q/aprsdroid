@@ -191,10 +191,10 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
         PacketUpdates.notifyChanged()
     }
 
-    private fun ageDialog() {
+    internal fun ageDialog() {
         val minutes = activity.resources.getStringArray(R.array.age_minutes)
         val selected = minutes.indexOf(prefs.getString("show_age", "30"))
-        AlertDialog.Builder(activity).setTitle(R.string.age)
+        AlertDialog.Builder(activity, R.style.RoundedAlertDialogTheme).setTitle(R.string.hub_time)
             .setSingleChoiceItems(R.array.ages, selected) { dialog, option ->
                 prefs.set("show_age", minutes[option])
                 updatedChoices()
@@ -226,7 +226,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
             menu.findItem(R.id.startstopbtn).isVisible = false
             menu.findItem(R.id.singlebtn).isVisible = false
         }
-        menu.findItem(R.id.age).isVisible = own == R.id.map || own == R.id.hub
+        menu.findItem(R.id.age).isVisible = own == R.id.map
         menu.findItem(R.id.sortby).isVisible = own == R.id.hub
         menu.findItem(R.id.overlays).isVisible = own == R.id.map
         return true

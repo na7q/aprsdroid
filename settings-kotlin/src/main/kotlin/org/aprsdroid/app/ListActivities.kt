@@ -206,6 +206,7 @@ class HubActivity : MainListActivity("hub", R.id.hub) {
         val capsule = findViewById<View>(R.id.message_search_capsule)
         val empty = findViewById<TextView>(android.R.id.empty)
         val sort = findViewById<TextView>(R.id.hub_sort)
+        findViewById<View>(R.id.hub_time).setOnClickListener { ui.ageDialog() }
         val sendStatus = findViewById<View>(R.id.hub_send_status)
         sendStatus.setOnClickListener { showStatusComposer(this) }
         val filterButton = findViewById<TextView>(R.id.hub_filter)
