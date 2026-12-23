@@ -84,7 +84,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                                 private val ic7100: Boolean = false, cm108: Boolean = false) : PacketBackend {
     protected abstract fun openModem(): VoxPacketModem
 
-    private val pending = AtomicReference<ByteArray?>()
+    private val pending = AtomicReference<PendingPacketSend?>()
     @Volatile private var running = false
     @Volatile private var captureReady = false
     private var worker: Thread? = null
@@ -114,18 +114,21 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
     override fun stop() {
         synchronized(this) {
             running = false
-            pending.set(null)
+            pending.getAndSet(null)?.complete("$name canceled")
             worker?.interrupt()
         }
         ptt?.stop()
     }
 
+    override fun update(packet: APRSPacket): String = send(packet).status
+
     @Synchronized
-    override fun update(packet: APRSPacket): String = when {
-        !running -> "$name stopped"
-        ptt?.isReady == false -> "$name waiting for USB PTT"
-        pending.compareAndSet(null, packet.toAX25Frame()) -> "$name queued"
-        else -> "$name busy"
+    override fun send(packet: APRSPacket): PacketSendResult {
+        if (!running) return PacketSendResult("$name stopped")
+        if (ptt?.isReady == false) return PacketSendResult("$name waiting for USB PTT")
+        val transmission = PendingPacketSend(packet.toAX25Frame())
+        return if (pending.compareAndSet(null, transmission)) PacketSendResult("$name queued", transmission)
+        else PacketSendResult("$name busy")
     }
 
     private fun runAudio() {
@@ -169,7 +172,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                     running = false
                     captureReady = false
                     started.set(false)
-                    pending.set(null)
+                    pending.getAndSet(null)?.complete("$name canceled")
                     worker = null
                 }
             }
@@ -180,14 +183,16 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
         val pcm = ShortArray(BLOCK)
         var filled = 0
         while (running) {
-            val frame = pending.getAndSet(null)
-            if (frame != null) {
+            val packet = pending.getAndSet(null)
+            if (packet != null) {
+                var status = "$name canceled"
                 try {
-                    val transmission = modem.encode(frame)
+                    val transmission = modem.encode(packet.frame)
                     if (running) {
                         mic.stop()
                         try {
                             play(transmission)
+                            if (running) status = "$name audio sent"
                         } finally {
                             if (running) mic.startRecording()
                         }
@@ -195,7 +200,12 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                         filled = 0
                     }
                 } catch (error: Exception) {
-                    if (running) report(error)
+                    if (running) {
+                        if (status != "$name audio sent") status = "$name failed"
+                        report(error)
+                    }
+                } finally {
+                    packet.complete(status)
                 }
             } else {
                 val count = mic.read(pcm, filled, BLOCK - filled)

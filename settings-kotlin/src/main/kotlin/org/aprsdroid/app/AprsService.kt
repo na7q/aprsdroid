@@ -30,6 +30,7 @@ class AprsService : Service(), PacketServiceHost {
     private val transmitter = Executors.newCachedThreadPool()
     @Volatile private var poster: PacketBackend? = null
     private var singleShot = false
+    private var pendingPositionNotification: PendingPacketSend? = null
     private var primaryReady = false
     private var aprsIsPrimary = false
     private var sendOnlyPrimary = false
@@ -67,8 +68,9 @@ class AprsService : Service(), PacketServiceHost {
                 if (running && poster != null) publishHubStatus()
             }
         }
-        override fun addPost(type: Int, status: String, message: String) =
+        override fun addPost(type: Int, status: String, message: String) {
             this@AprsService.addPost(type, status, message)
+        }
         override fun sendThirdPartyPacket(packet: String) = sendForwardedPacket(packet, IS_TO_RF)
     }, prefs) }
 
@@ -523,24 +525,53 @@ class AprsService : Service(), PacketServiceHost {
         val output = poster ?: return
         if (transmitter.isShutdown) return
         transmitter.execute {
-            val status = try {
-                val result = output.update(packet)
-                when (suffix) {
-                    DIGIPEATED -> suffix.also { addPost(Post.TYPE_DIGI, it, packet.toString()) }
-                    IS_TO_RF -> suffix.also { addPost(Post.TYPE_TX, it, packet.toString()) }
-                    else -> (result + suffix).also { addPost(Post.TYPE_POST, it, packet.toString()) }
+            try {
+                val result = output.send(packet)
+                val status = when (suffix) {
+                    DIGIPEATED, IS_TO_RF -> suffix
+                    else -> result.status + suffix
+                }
+                val type = when (suffix) {
+                    DIGIPEATED -> Post.TYPE_DIGI
+                    IS_TO_RF -> Post.TYPE_TX
+                    else -> Post.TYPE_POST
+                }
+                val rowId = addPost(type, status, packet.toString())
+                val pending = result.pending
+                handler.post {
+                    if (!running || poster !== output) return@post
+                    pendingPositionNotification = pending
+                    if (pending == null || !singleShot) showPacketStatus(status, finished = pending == null)
+                }
+                pending?.onComplete { terminalStatus ->
+                    val finalStatus = if (type == Post.TYPE_POST) terminalStatus + suffix
+                        else "$suffix · $terminalStatus"
+                    handler.post {
+                        if (database.updatePostStatus(rowId, finalStatus) > 0) PacketUpdates.notifyChanged()
+                        if (!running || poster !== output || pendingPositionNotification !== pending) return@post
+                        pendingPositionNotification = null
+                        showPacketStatus(finalStatus, finished = true)
+                    }
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Packet transmit failed", error)
-                error.toString().also { addPost(Post.TYPE_ERROR, "Error", it) }
+                val status = error.toString()
+                addPost(Post.TYPE_ERROR, "Error", status)
+                handler.post {
+                    if (!running || poster !== output) return@post
+                    pendingPositionNotification = null
+                    showPacketStatus(status, finished = true)
+                }
             }
-            handler.post {
-                if (!running || poster !== output) return@post
-                if (singleShot) {
-                    singleShot = false
-                    stopSelf()
-                } else ServiceNotifier.notifyPosition(this, prefs.prefs, "${prefs.getCallSsid()}: $status", "pos_")
-            }
+        }
+    }
+
+    private fun showPacketStatus(status: String, finished: Boolean) {
+        if (singleShot && finished) {
+            singleShot = false
+            stopSelf()
+        } else {
+            ServiceNotifier.notifyPosition(this, prefs.prefs, "${prefs.getCallSsid()}: $status", "pos_")
         }
     }
 
@@ -607,15 +638,16 @@ class AprsService : Service(), PacketServiceHost {
         sendBroadcast(intent)
     }
 
-    private fun addPost(type: Int, status: String?, message: String) {
+    private fun addPost(type: Int, status: String?, message: String): Long {
         val now = System.currentTimeMillis()
-        database.addPost(now, type, status, message)
+        val id = database.addPost(now, type, status, message)
         if (type == Post.TYPE_POST || type == Post.TYPE_INCMG ||
             (type == Post.TYPE_IG && prefs.getBoolean("p.positiontois", false))) {
             parsePacket(now, message, type)
             parseHud(message)
         }
         PacketUpdates.notifyChanged()
+        return id
     }
 
     override fun postAddPost(type: Int, status: Int, message: String) {

@@ -437,21 +437,26 @@ class StorageDatabase(context: Context) :
             query, args, null, null, sort, limit)
     }
 
-    fun addPost(ts: Long, postType: Int, status: String?, message: String?) {
+    fun addPost(ts: Long, postType: Int, status: String?, message: String?): Long {
         val values = ContentValues().apply {
             put(Post.TS, ts)
             put(Post.TYPE, postType)
             put(Post.STATUS, status)
             put(Post.MESSAGE, message)
         }
-        writableDatabase.insertOrThrow(Post.TABLE, Post.MESSAGE, values)
+        val id = writableDatabase.insertOrThrow(Post.TABLE, Post.MESSAGE, values)
         if (trimCounter == 0) {
             trimPosts()
             trimCounter = 100
         } else {
             trimCounter--
         }
+        return id
     }
+
+    fun updatePostStatus(id: Long, status: String): Int =
+        writableDatabase.update(Post.TABLE, ContentValues().apply { put(Post.STATUS, status) },
+            "_id = ?", arrayOf(id.toString()))
 
     fun getPosts(selection: String?, args: Array<String>?, limit: String?): Cursor =
         readableDatabase.query(Post.TABLE, Post.COLUMNS, selection, args,

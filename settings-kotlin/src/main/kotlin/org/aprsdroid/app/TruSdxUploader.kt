@@ -30,7 +30,7 @@ internal class TruSdxUploader(
     private val permissionAction = service.packageName + ".TruSdx.PERM." + UUID.randomUUID()
     private val permission = PendingIntent.getBroadcast(service, 0,
         Intent(permissionAction).setPackage(service.packageName), PendingIntent.FLAG_MUTABLE)
-    private val pending = AtomicReference<ByteArray?>()
+    private val pending = AtomicReference<PendingPacketSend?>()
     @Volatile private var running = false
     @Volatile private var ready = false
     private var device: UsbDevice? = null
@@ -85,16 +85,20 @@ internal class TruSdxUploader(
         if (!running) return
         running = false
         ready = false
-        pending.set(null)
+        pending.getAndSet(null)?.complete("truSDX canceled")
         service.unregisterReceiver(receiver)
         // Let the serial worker send RX and close the port in order.
     }
 
-    override fun update(packet: APRSPacket): String = when {
-        !running -> "truSDX stopped"
-        !ready -> "truSDX waiting for USB audio"
-        pending.compareAndSet(null, packet.toAX25Frame()) -> "truSDX queued"
-        else -> "truSDX busy"
+    override fun update(packet: APRSPacket): String = send(packet).status
+
+    @Synchronized
+    override fun send(packet: APRSPacket): PacketSendResult {
+        if (!running) return PacketSendResult("truSDX stopped")
+        if (!ready) return PacketSendResult("truSDX waiting for USB audio")
+        val transmission = PendingPacketSend(packet.toAX25Frame())
+        return if (pending.compareAndSet(null, transmission)) PacketSendResult("truSDX queued", transmission)
+        else PacketSendResult("truSDX busy")
     }
 
     private fun runRadio(selected: UsbDevice) {
@@ -142,9 +146,11 @@ internal class TruSdxUploader(
         } catch (error: Exception) {
             report(error)
         } finally {
-            ready = false
-            pending.set(null)
-            synchronized(this) { worker = null }
+            synchronized(this) {
+                ready = false
+                pending.getAndSet(null)?.complete("truSDX canceled")
+                worker = null
+            }
         }
     }
 
@@ -199,13 +205,25 @@ internal class TruSdxUploader(
                     host.postPosterStarted()
                 }
                 while (running) {
-                    val frame = pending.getAndSet(null)
-                    if (frame == null) {
+                    val packet = pending.getAndSet(null)
+                    if (packet == null) {
                         read()
                         if (SystemClock.elapsedRealtime() - lastAudio > 3000) resumeAudio()
-                    } else if (running) {
-                        if (SystemClock.elapsedRealtime() - lastAudio > 1000) resumeAudio()
-                        if (running) transmit(frame)
+                    } else {
+                        var status = "truSDX canceled"
+                        try {
+                            if (running && SystemClock.elapsedRealtime() - lastAudio > 1000) resumeAudio()
+                            if (running) {
+                                transmit(packet.frame)
+                                if (running) status = "truSDX audio sent"
+                                if (running) resumeAudio()
+                            }
+                        } catch (error: Exception) {
+                            if (running && status == "truSDX canceled") status = "truSDX failed"
+                            throw error
+                        } finally {
+                            packet.complete(status)
+                        }
                     }
                 }
             } finally {
@@ -288,7 +306,6 @@ internal class TruSdxUploader(
                     transmitting = false
                 }
             }
-            if (running) resumeAudio()
         }
 
         private fun unkey() {
