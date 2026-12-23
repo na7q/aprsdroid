@@ -22,8 +22,8 @@ interface VoxPacketModem {
 }
 
 class VaraHfUploader(host: PacketServiceHost, prefs: PrefsWrapper, digiRig: Boolean,
-                      ic7100: Boolean = false) :
-    VoxAudioUploader(host, prefs, "VARA HF", digiRig, ic7100) {
+                      ic7100: Boolean = false, cm108: Boolean = false) :
+    VoxAudioUploader(host, prefs, "VARA HF", digiRig, ic7100, cm108) {
     override fun openModem(): VoxPacketModem = openVaraHfModem()
 }
 
@@ -81,7 +81,7 @@ internal fun openAfsk300Modem(prefs: PrefsWrapper): VoxPacketModem = object : Vo
 @Suppress("DEPRECATION")
 abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: PrefsWrapper,
                                 private val name: String, private val digiRig: Boolean,
-                                private val ic7100: Boolean = false) : PacketBackend {
+                                private val ic7100: Boolean = false, cm108: Boolean = false) : PacketBackend {
     protected abstract fun openModem(): VoxPacketModem
 
     private val pending = AtomicReference<ByteArray?>()
@@ -89,7 +89,9 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
     @Volatile private var captureReady = false
     private var worker: Thread? = null
     private val audio by lazy { host.service.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    private val ptt = if (digiRig || ic7100) UsbRadioPtt(host, prefs, ic7100) { signalReady() } else null
+    private val requireUsbAudio = ic7100 || cm108
+    private val usbAudio = digiRig || requireUsbAudio
+    private val ptt = if (usbAudio) UsbRadioPtt(host, prefs, ic7100, cm108) { signalReady() } else null
     private val started = AtomicBoolean()
 
     private fun signalReady() {
@@ -139,8 +141,8 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                     if (mic.state != AudioRecord.STATE_INITIALIZED)
                         throw IOException("Unable to initialize radio audio input")
                     if (!running) return
-                    if ((digiRig || ic7100) && !AfskAudioRoutes.preferUsb(audio, mic) && ic7100)
-                        throw IOException("Connect one IC-7100 USB audio input")
+                    if (usbAudio && !AfskAudioRoutes.preferUsb(audio, mic) && requireUsbAudio)
+                        throw IOException("Connect one USB audio input")
                     mic.startRecording()
                     if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                         throw IOException("Unable to start radio audio input")
@@ -224,8 +226,8 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
         val track = AudioTrack(AudioManager.STREAM_MUSIC, RATE, OUTPUT, ENCODING,
             pcm.size * 2, AudioTrack.MODE_STATIC)
         try {
-            if ((digiRig || ic7100) && !AfskAudioRoutes.preferUsb(audio, track) && ic7100)
-                throw IOException("Connect one IC-7100 USB audio output")
+            if (usbAudio && !AfskAudioRoutes.preferUsb(audio, track) && requireUsbAudio)
+                throw IOException("Connect one USB audio output")
             if (track.write(pcm, 0, pcm.size) != pcm.size) throw IOException("Unable to buffer $name transmission")
             if (ptt != null) ptt.transmit({ running }, leadMillis = 100) { playBuffered(track, pcm.size) }
             else if (running) playBuffered(track, pcm.size)
@@ -239,9 +241,9 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
         try {
             val timeout = System.nanoTime() + size.toLong() * 1_000_000_000L / RATE + 2_000_000_000L
             while (running && track.playbackHeadPosition < size && System.nanoTime() < timeout) {
-                if (ic7100 && Build.VERSION.SDK_INT >= 24 &&
+                if (requireUsbAudio && Build.VERSION.SDK_INT >= 24 &&
                     track.routedDevice?.id?.let { it != track.preferredDevice?.id } == true)
-                    throw IOException("IC-7100 playback left the USB audio route")
+                    throw IOException("Playback left the USB audio route")
                 Thread.sleep(10)
             }
             if (running && track.playbackHeadPosition < size) throw IOException("$name audio playback timed out")

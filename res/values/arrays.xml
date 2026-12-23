@@ -72,6 +72,20 @@
 		<item>trusdx</item>
 		<item>ic7100</item>
 	</string-array>
+	<string-array name="p_varahf_ptt_e">
+		<item>@string/p_afsk_vox</item>
+		<item>@string/p_afsk_digirig</item>
+		<item>@string/p_afsk_trusdx</item>
+		<item>@string/p_afsk_ic7100</item>
+		<item>@string/p_varahf_cm108</item>
+	</string-array>
+	<string-array name="p_varahf_ptt_ev">
+		<item>vox</item>
+		<item>digirig</item>
+		<item>trusdx</item>
+		<item>ic7100</item>
+		<item>cm108</item>
+	</string-array>
 	<string-array name="p_afsk_out_ev">
 		<item>0</item>
 		<item>2</item>

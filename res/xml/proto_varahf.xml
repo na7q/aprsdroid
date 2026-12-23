@@ -4,7 +4,7 @@
         android:key="varahf.ptt"
         android:title="@string/p_link"
         android:dialogTitle="@string/p_link_entry"
-        android:entries="@array/p_hf_ptt_e"
-        android:entryValues="@array/p_hf_ptt_ev"
+        android:entries="@array/p_varahf_ptt_e"
+        android:entryValues="@array/p_varahf_ptt_ev"
         android:defaultValue="vox" />
 </PreferenceScreen>

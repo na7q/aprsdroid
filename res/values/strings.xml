@@ -778,4 +778,5 @@
 	<item>rolling</item>
 	<item>messaging</item>
 </string-array>
+    <string name="p_varahf_cm108">CM108/CM119 (USB audio + GPIO 3 PTT)</string>
 </resources>
