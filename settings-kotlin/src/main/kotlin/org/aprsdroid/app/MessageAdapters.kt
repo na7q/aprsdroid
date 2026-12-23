@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SimpleCursorAdapter
 import android.widget.TextView
@@ -106,6 +107,19 @@ class ConversationListAdapter(context: Context, private val swipeList: SwipeActi
             avatar.setBackgroundResource(R.drawable.message_avatar_background)
             MessageAvatars.bind(avatar, call)
         }
+        val delivery = view.findViewById<ImageView>(R.id.conversation_delivery)
+        val deliveryType = cursor.getInt(cursor.getColumnIndexOrThrow(Message.DELIVERY_TYPE))
+        val (icon, label) = when (deliveryType) {
+            Message.TYPE_OUT_ACKED -> R.drawable.message_delivery_acked to R.string.msg_acknowledged
+            Message.TYPE_OUT_NEW -> R.drawable.message_delivery_waiting to R.string.msg_part_waiting_ack
+            Message.TYPE_OUT_SENT, Message.TYPE_OUT_ABORTED ->
+                R.drawable.message_delivery_unconfirmed to R.string.msg_part_unconfirmed
+            Message.TYPE_OUT_REJECTED -> R.drawable.message_delivery_unconfirmed to R.string.msg_rejected
+            else -> 0 to 0
+        }
+        delivery.setImageResource(icon)
+        delivery.contentDescription = if (label == 0) null else context.getString(label)
+        delivery.visibility = if (icon == 0) View.GONE else View.VISIBLE
         val unread = cursor.getInt(cursor.getColumnIndexOrThrow(Message.UNREAD_COUNT))
         val weight = if (unread > 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         view.findViewById<TextView>(R.id.call).typeface = weight

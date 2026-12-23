@@ -148,6 +148,7 @@ class StorageDatabase(context: Context) :
         const val MULTIPART_ID = "multipart_id"
         const val UNREAD = "unread"
         const val UNREAD_COUNT = "unread_count"
+        const val DELIVERY_TYPE = "delivery_type"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
             %s LONG, %s INT,
             %s TEXT, %s TEXT,
@@ -650,8 +651,31 @@ class StorageDatabase(context: Context) :
             WHERE match.call = messages.call AND match.is_group = messages.is_group
             AND (match.call LIKE ? ESCAPE '!' OR match.text LIKE ? ESCAPE '!' OR match.sender LIKE ? ESCAPE '!'))"""
         val pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
-        return readableDatabase.query(Message.TABLE, Message.COLUMNS +
+        // Keep the preview on the latest activity and track delivery on the latest outgoing message.
+        // Any pending multipart packet takes priority over a terminal status.
+        val deliveryType = """CASE WHEN is_group = ${MessageKind.DIRECT.id} THEN (
+            SELECT CASE WHEN outgoing.msgid != '' THEN
+                CASE WHEN outgoing.multipart_id IS NULL THEN outgoing.type ELSE (
+                    SELECT CASE WHEN part.msgid != '' THEN part.type END FROM messages AS part
+                    WHERE part.multipart_id = outgoing.multipart_id
+                    ORDER BY CASE
+                        WHEN part.msgid IS NULL OR part.msgid = '' THEN 1
+                        WHEN part.type = ${Message.TYPE_OUT_NEW} THEN 4
+                        WHEN part.type IN (${Message.TYPE_OUT_SENT}, ${Message.TYPE_OUT_ABORTED}) THEN 3
+                        WHEN part.type = ${Message.TYPE_OUT_REJECTED} THEN 2
+                        WHEN part.type = ${Message.TYPE_OUT_ACKED} THEN 0
+                        ELSE 1
+                    END DESC LIMIT 1
+                ) END
+            END FROM messages AS outgoing
+            WHERE outgoing.call = messages.call AND outgoing.is_group = messages.is_group
+                AND outgoing.type != ${Message.TYPE_INCOMING}
+            ORDER BY outgoing._id DESC LIMIT 1
+        ) END AS ${Message.DELIVERY_TYPE}"""
+        return readableDatabase.query(Message.TABLE, Message.COLUMNS + arrayOf(
             "(SELECT COUNT(*) FROM messages AS pending WHERE pending.call = messages.call AND pending.is_group = messages.is_group AND pending.unread = 1) AS ${Message.UNREAD_COUNT}",
+            deliveryType
+        ),
             selection.joinToString(" AND "),
             if (query.isEmpty()) null else arrayOf(pattern, pattern, pattern), null, null, "_id DESC")
     }
