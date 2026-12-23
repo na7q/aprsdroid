@@ -91,7 +91,8 @@ class PrefsWrapper(private val context: Context) {
         val transport = when (link) {
             "afsk" -> getListItemName(link, ConnectionTypes.DEFAULT_CONNECTION,
                 R.array.p_afsk_ev, R.array.p_afsk_e)
-            "afsk300.ptt", "varahf.ptt" ->
+            "varahf.ptt" -> getListItemName(link, "vox", R.array.p_varahf_ptt_ev, R.array.p_varahf_ptt_e)
+            "afsk300.ptt" ->
                 getListItemName(link, "vox", R.array.p_hf_ptt_ev, R.array.p_hf_ptt_e)
             "aprsis" -> getListItemName(link, ConnectionTypes.DEFAULT_CONNECTION,
                 R.array.p_aprsis_ev, R.array.p_aprsis_e)

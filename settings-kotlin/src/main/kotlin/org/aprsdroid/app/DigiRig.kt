@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
@@ -51,9 +53,14 @@ class DigiRig(private val host: PacketServiceHost, prefs: PrefsWrapper, private 
 }
 
 internal class UsbRadioPtt(private val host: PacketServiceHost, private val prefs: PrefsWrapper,
-                           private val ic7100: Boolean = false, private val onReady: () -> Unit) {
+                           private val ic7100: Boolean = false, private val cm108: Boolean = false,
+                           private val onReady: () -> Unit) {
     private val service = host.service
-    private val radio = if (ic7100) "IC-7100" else "DigiRig"
+    private val radio = when {
+        cm108 -> "CM108/CM119"
+        ic7100 -> "IC-7100"
+        else -> "DigiRig"
+    }
     private val permissionAction = service.packageName + ".UsbRadio.PERM." + UUID.randomUUID()
     private val manager = service.getSystemService(Context.USB_SERVICE) as UsbManager
     private val tailMillis = prefs.getStringInt("ptt.tail", 200)
@@ -67,15 +74,16 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
     private var device: UsbDevice? = null
     private var connection: UsbDeviceConnection? = null
     @Volatile private var serial: UsbSerialDevice? = null
+    @Volatile private var hid: UsbInterface? = null
     @Volatile private var started = false
-    val isReady: Boolean get() = serial != null
+    val isReady: Boolean get() = serial != null || hid != null
 
     private val receiver = object : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         override fun onReceive(context: Context, intent: Intent) {
             val actual = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
             if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) {
-                if (device == actual) {
+                if (actual != null && device == actual) {
                     log("USB device detached.")
                     context.stopService(Intent("org.aprsdroid.app.SERVICE")
                         .setClassName(context, "org.aprsdroid.app.AprsService"))
@@ -102,6 +110,17 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
         val filter = IntentFilter(permissionAction).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
         service.registerAppReceiver(receiver, filter)
         started = true
+        if (cm108) {
+            val candidate = manager.deviceList.values.filter { cm108Interface(it) != null }.singleOrNull()
+            if (candidate == null) {
+                host.postAbort("Connect exactly one supported CM108/CM119 USB audio adapter")
+                return
+            }
+            device = candidate
+            if (manager.hasPermission(candidate)) beginOpen(candidate)
+            else manager.requestPermission(candidate, pendingIntent)
+            return
+        }
         if (ic7100) {
             val devices = manager.deviceList.values.toList()
             val candidates = devices.filter(UsbDevicePreferences::isIcomSerialCandidate)
@@ -171,11 +190,11 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
     fun transmit(running: () -> Boolean, leadMillis: Int = 0, play: () -> Unit) {
         val port = synchronized(lock) {
             if (!running()) throw IOException("$radio is not ready")
-            val current = serial ?: throw IOException("$radio is not ready")
+            val current = connection ?: throw IOException("$radio is not ready")
             try {
-                setPtt(current, true)
+                setActivePtt(true)
             } catch (error: Exception) {
-                runCatching { setPtt(current, false) }.onFailure(error::addSuppressed)
+                runCatching { setActivePtt(false) }.onFailure(error::addSuppressed)
                 throw error
             }
             current
@@ -187,7 +206,7 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
             if (running()) Thread.sleep(maxOf(0, tailMillis).toLong())
         } finally {
             synchronized(lock) {
-                if (serial === port) setPtt(port, false)
+                if (connection === port) setActivePtt(false)
             }
         }
     }
@@ -204,6 +223,17 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
         }
         synchronized(lock) {
             try {
+                val iface = hid
+                if (iface != null) {
+                    try {
+                        setActivePtt(false)
+                    } catch (error: IOException) {
+                        log("$radio PTT release failed: ${error.message}")
+                    } finally {
+                        hid = null
+                        connection?.releaseInterface(iface)
+                    }
+                }
                 val port = serial
                 serial = null
                 if (port != null) {
@@ -230,6 +260,10 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
             val handle = manager.openDevice(selected)
             if (handle == null) {
                 openFailed(selected, service.getString(R.string.p_serial_noperm))
+                return
+            }
+            if (cm108) {
+                openHid(selected, handle)
                 return
             }
             val port = UsbSerialDevice.createUsbSerialDevice(selected, handle)
@@ -267,6 +301,44 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
             log("Opened ${port.javaClass.simpleName} at ${baud}bd")
             onReady()
         }
+    }
+
+    private fun openHid(selected: UsbDevice, handle: UsbDeviceConnection) {
+        val iface = cm108Interface(selected)
+        if (iface == null || !handle.claimInterface(iface, true)) {
+            handle.close()
+            host.postAbort("Unable to claim $radio HID interface")
+            return
+        }
+        try {
+            writeGpio(handle, iface, false)
+        } catch (error: IOException) {
+            handle.releaseInterface(iface)
+            handle.close()
+            host.postAbort(error.message ?: "$radio HID setup failed")
+            return
+        }
+        connection = handle
+        hid = iface
+        log("Opened $radio HID PTT on GPIO 3")
+        onReady()
+    }
+
+    private fun setActivePtt(on: Boolean) {
+        val iface = hid
+        if (iface != null) {
+            val handle = connection ?: throw IOException("$radio is not ready")
+            writeGpio(handle, iface, on)
+        } else {
+            setPtt(serial ?: throw IOException("$radio is not ready"), on)
+        }
+    }
+
+    private fun writeGpio(handle: UsbDeviceConnection, iface: UsbInterface, on: Boolean) {
+        val report = cm108GpioReport(on)
+        // HID SET_REPORT, Output report, no report ID. USB sends the four payload bytes.
+        val written = handle.controlTransfer(0x21, 0x09, 0x0200, iface.id, report, report.size, 300)
+        if (written != report.size) throw IOException("$radio GPIO PTT write failed")
     }
 
     private fun setPtt(port: UsbSerialDevice, on: Boolean) {
@@ -325,3 +397,15 @@ internal class UsbRadioPtt(private val host: PacketServiceHost, private val pref
         const val TAG = "APRSdroid.Digirig"
     }
 }
+
+private fun cm108Interface(device: UsbDevice): UsbInterface? {
+    if (device.vendorId != 0x0d8c) return null
+    val product = device.productId
+    if (product !in 0x0008..0x000f && product !in listOf(0x0012, 0x0013, 0x0139, 0x013a)) return null
+    val interfaces = (0 until device.interfaceCount).map(device::getInterface)
+    if (interfaces.none { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO }) return null
+    return interfaces.singleOrNull { it.interfaceClass == UsbConstants.USB_CLASS_HID }
+}
+
+internal fun cm108GpioReport(on: Boolean): ByteArray =
+    byteArrayOf(0, if (on) 0x04 else 0, 0x04, 0)

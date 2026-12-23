@@ -33,6 +33,7 @@ object AprsBackend {
         BackendInfo("varahf", 0, permissions = audio),
         BackendInfo("afsk300.trusdx", 0),
         BackendInfo("afsk300.ic7100", 0, permissions = audio),
+        BackendInfo("varahf.cm108", R.xml.backend_cm108, permissions = audio),
         BackendInfo("varahf.ic7100", 0, permissions = audio),
         BackendInfo("varahf.trusdx", 0),
         BackendInfo("afsk300.digirig", R.xml.backend_digirig, permissions = audio),
@@ -70,6 +71,7 @@ object AprsBackend {
                 "trusdx" -> "$protocol.trusdx"
                 "ic7100" -> "$protocol.ic7100"
                 "digirig" -> "$protocol.digirig"
+                "cm108" -> if (protocol == "varahf") "varahf.cm108" else protocol
                 else -> protocol
             }
             else -> prefs.getString(key, ConnectionTypes.DEFAULT_LINK)
