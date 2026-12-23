@@ -50,6 +50,9 @@ internal object SectionNavigation {
     fun attachSettingsNavigation(activity: Activity, ui: ActivityUi, mainSettings: Boolean) {
         val container = activity.findViewById<FrameLayout>(android.R.id.content)
         val content = container.getChildAt(0) ?: return
+        // Android 16's PreferenceActivity root fits system windows by default.
+        // WindowInsetsLayout already protects the outer activity content on Android 15+.
+        if (Build.VERSION.SDK_INT >= 35) content.fitsSystemWindows = false
         container.removeView(content)
         container.addView(wrap(activity, content, R.id.preferences, ui, reselect = !mainSettings),
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
