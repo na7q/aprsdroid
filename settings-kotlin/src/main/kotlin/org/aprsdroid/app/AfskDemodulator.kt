@@ -16,6 +16,7 @@ class AfskDemodulator(
     private val sampleRate: Int,
     private val packets: PacketHandler,
     private val events: Events,
+    private val rxAudio: RxAudioInput,
     private val requireUsbAudio: Boolean = false
 ) : Thread("AFSK demodulator") {
     interface Events {
@@ -74,6 +75,7 @@ class AfskDemodulator(
                 events.postAbort(error.toString())
             }
         } finally {
+            rxAudio.close()
             synchronized(this) {
                 recorder?.release()
                 recorder = null
@@ -101,6 +103,7 @@ class AfskDemodulator(
                 Log.i(TAG, "AFSK input at $rate Hz via ${AfskAudioRoutes.input(active)}")
                 routeLogged = true
             }
+            rxAudio.process(pcm, count) { AfskAudioRoutes.input(active) }
             for (index in 0 until count) samples[index] = pcm[index] / 32768f
             demodulator.addSamples(samples, count)
             events.notifyMicLevel(demodulator.peak())

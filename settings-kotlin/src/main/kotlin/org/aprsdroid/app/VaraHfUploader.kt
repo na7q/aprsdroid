@@ -84,6 +84,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                                 private val ic7100: Boolean = false, cm108: Boolean = false) : PacketBackend {
     protected abstract fun openModem(): VoxPacketModem
 
+    private val rxAudio = RxAudioInput.create(prefs)
     private val pending = AtomicReference<PendingPacketSend?>()
     @Volatile private var running = false
     @Volatile private var captureReady = false
@@ -104,6 +105,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
     override fun start(): Boolean {
         if (worker != null) return false
         running = true
+        rxAudio.start()
         ptt?.start()
         val thread = Thread({ runAudio() }, "$name audio")
         worker = thread
@@ -114,6 +116,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
     override fun stop() {
         synchronized(this) {
             running = false
+            rxAudio.close()
             pending.getAndSet(null)?.complete("$name canceled")
             worker?.interrupt()
         }
@@ -171,6 +174,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                 synchronized(this) {
                     running = false
                     captureReady = false
+                    rxAudio.close()
                     started.set(false)
                     pending.getAndSet(null)?.complete("$name canceled")
                     worker = null
@@ -212,6 +216,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
                 if (count < 0) throw IOException("Radio audio read failed ($count)")
                 filled += count
                 if (filled == BLOCK && running) {
+                    rxAudio.process(pcm) { AfskAudioRoutes.input(mic) }
                     modem.receive(pcm)
                     deliver(modem)
                     filled = 0
@@ -225,6 +230,7 @@ abstract class VoxAudioUploader(private val host: PacketServiceHost, prefs: Pref
         while (running && frame != null) {
             try {
                 host.postSubmit(Parser.parseAX25(frame).toString().trim { it <= ' ' })
+                rxAudio.decoded()
             } catch (error: Exception) {
                 Log.w(TAG, "Invalid AX.25 frame", error)
             }

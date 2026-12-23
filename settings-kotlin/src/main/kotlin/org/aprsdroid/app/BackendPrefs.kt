@@ -24,6 +24,7 @@ internal const val DEFAULT_APRS_IS_SERVER = "noam.aprs2.net"
 class BackendPrefs : XmlPreferenceActivity(R.xml.backend), SharedPreferences.OnSharedPreferenceChangeListener {
     private val prefs by lazy { PrefsWrapper(this) }
     private var blePicker: BleDevicePicker? = null
+    private var rxAudioDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +34,8 @@ class BackendPrefs : XmlPreferenceActivity(R.xml.backend), SharedPreferences.OnS
 
     override fun onStop() {
         blePicker?.close()
+        rxAudioDialog?.dismiss()
+        rxAudioDialog = null
         super.onStop()
     }
 
@@ -81,6 +84,11 @@ class BackendPrefs : XmlPreferenceActivity(R.xml.backend), SharedPreferences.OnS
                 }
                 true
             }
+        }
+        findPreference("rx_audio")?.setOnPreferenceClickListener {
+            val profile = RxAudioInput.profile(prefs) ?: return@setOnPreferenceClickListener false
+            rxAudioDialog = showRxAudioDialog(this, prefs, profile)
+            true
         }
         val permissions = AprsBackend.defaultBackendPermissions(prefs)
         if (permissions.isNotEmpty()) PermissionRequests.request(this, permissions.toTypedArray(), BACKEND_PERMISSION)

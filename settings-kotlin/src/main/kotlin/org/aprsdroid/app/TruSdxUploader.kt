@@ -30,6 +30,7 @@ internal class TruSdxUploader(
     private val permissionAction = service.packageName + ".TruSdx.PERM." + UUID.randomUUID()
     private val permission = PendingIntent.getBroadcast(service, 0,
         Intent(permissionAction).setPackage(service.packageName), PendingIntent.FLAG_MUTABLE)
+    private val rxAudio = RxAudioInput.create(host.prefs)
     private val pending = AtomicReference<PendingPacketSend?>()
     @Volatile private var running = false
     @Volatile private var ready = false
@@ -69,6 +70,7 @@ internal class TruSdxUploader(
         if (Build.VERSION.SDK_INT >= 33) service.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else service.registerReceiver(receiver, filter)
         running = true
+        rxAudio.start()
         if (manager.hasPermission(selected)) begin(selected)
         else manager.requestPermission(selected, permission)
         return false
@@ -84,6 +86,7 @@ internal class TruSdxUploader(
     override fun stop() {
         if (!running) return
         running = false
+        rxAudio.close()
         ready = false
         pending.getAndSet(null)?.complete("truSDX canceled")
         service.unregisterReceiver(receiver)
@@ -148,6 +151,7 @@ internal class TruSdxUploader(
         } finally {
             synchronized(this) {
                 ready = false
+                rxAudio.close()
                 pending.getAndSet(null)?.complete("truSDX canceled")
                 worker = null
             }
@@ -351,11 +355,13 @@ internal class TruSdxUploader(
             if (!enabled || transmitting || !running) return
             lastAudio = SystemClock.elapsedRealtime()
             receivedSamples = minOf(1000, receivedSamples + samples.size)
+            rxAudio.process(samples) { "truSDX USB serial" }
             modem.receive(samples)
             var frame = modem.nextPacket()
             while (running && frame != null) {
                 try {
                     host.postSubmit(Parser.parseAX25(frame).toString().trim { it <= ' ' })
+                    rxAudio.decoded()
                 } catch (error: Exception) {
                     Log.w(TAG, "Invalid AX.25 frame", error)
                 }

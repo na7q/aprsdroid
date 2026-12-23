@@ -780,4 +780,19 @@
 	<item>messaging</item>
 </string-array>
     <string name="p_varahf_cm108">CM108/CM119 (USB audio + GPIO 3 PTT)</string>
+    <string name="rx_audio">RX Audio</string>
+    <string name="rx_audio_summary">Check input levels and adjust receive gain</string>
+    <string name="rx_audio_waiting">Waiting for input. Start tracking with this modem and interface to check levels.</string>
+    <string name="rx_audio_input">Input: %1$s</string>
+    <string name="rx_audio_levels">Input average %1$d dBFS · Peak %2$d dBFS</string>
+    <string name="rx_audio_decoder_peak">Decoder peak after gain: %1$d dBFS</string>
+    <string name="rx_audio_target">Start at 0 dB RX gain. If packets decode reliably without clipping, keep that level.</string>
+    <string name="rx_audio_clipped">Input clipping. Lower the audio level at the radio or interface.</string>
+    <string name="rx_audio_gain_clipped">Gain is clipping the decoder input. Lower RX gain.</string>
+    <string name="rx_audio_gain_control">Receive gain in decibels</string>
+    <string name="rx_audio_gain">RX gain: %1$+d dB</string>
+    <string name="rx_audio_gain_help">Gain is saved for this modem and radio interface.</string>
+    <string name="rx_audio_reset">Reset gain</string>
+    <string name="rx_audio_decoded">Last decoded packet: %1$s</string>
+    <string name="rx_audio_no_decode">No packets decoded in this session</string>
 </resources>

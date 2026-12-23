@@ -46,6 +46,10 @@
                 android:entryValues="@array/p_afsk_ev"
                 android:key="afsk"
                 android:title="@string/p_link" />
+        <Preference
+            android:key="rx_audio"
+            android:title="@string/rx_audio"
+            android:summary="@string/rx_audio_summary" />
 	</PreferenceCategory>
 	
 </PreferenceScreen>

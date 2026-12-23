@@ -28,7 +28,8 @@ open class AfskUploader @JvmOverloads constructor(
     private val sampleRate = if (useBluetooth) 16000 else 22050
     private val output = prefs.getAfskOutput()
     private val audio = host.service.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val capture = AfskInWrapper(prefs.getAfskHQ(), audio, useBluetooth, sampleRate / 2, this, requireUsbAudio)
+    private val rxAudio = RxAudioInput.create(prefs)
+    private val capture = AfskInWrapper(prefs.getAfskHQ(), audio, useBluetooth, sampleRate / 2, this, rxAudio, requireUsbAudio)
     private val transmitting = AtomicBoolean()
     @Volatile protected var audioRunning = false
         private set
@@ -149,6 +150,7 @@ open class AfskUploader @JvmOverloads constructor(
     override fun handlePacket(packet: ByteArray) {
         try {
             host.postSubmit(Parser.parseAX25(packet).toString().trim { it <= ' ' })
+            rxAudio.decoded()
         } catch (error: Exception) {
             Log.e(tag, "Invalid AFSK packet", error)
         }
