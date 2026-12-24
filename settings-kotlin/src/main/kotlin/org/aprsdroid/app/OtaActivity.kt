@@ -22,7 +22,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -79,14 +78,16 @@ class OtaActivity : Activity() {
         status = text("", 16f).also(root::addView)
         root.addView(buttonRow(
             button("CQ!") { send("CQ!") },
-            button("Host") { ask(R.string.ota_host, "", "HOST ") },
             button("Ping") { send("PING") },
             button("Chasers") { send("CHASERS!") },
             button("Time") { send("TIME!") },
+            button(getString(R.string.ota_command)) { ask(R.string.ota_command, "", "") }
+        ))
+        root.addView(buttonRow(
+            button("Host") { ask(R.string.ota_host, "", "HOST ") },
             button("Stay") { send("STAY") },
             button("Done") { ask(R.string.ota_done, "", "DONE ") },
-            button(getString(R.string.ota_beacon)) { beacon() },
-            button(getString(R.string.ota_command)) { ask(R.string.ota_command, "", "") }
+            button(getString(R.string.ota_beacon)) { beacon() }
         ))
         root.addView(buttonRow(
             button(getString(R.string.ota_tab_live)) { show(Tab.LIVE) },
@@ -158,13 +159,16 @@ class OtaActivity : Activity() {
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
+        textSize = 13f
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(4), 0, dp(4), 0)
         setOnClickListener { action() }
     }
 
-    private fun buttonRow(vararg buttons: View) = HorizontalScrollView(this).apply {
-        addView(LinearLayout(context).apply {
-            buttons.forEach { addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
-        })
+    /** Buttons share the width, so none is hidden off screen. */
+    private fun buttonRow(vararg buttons: View) = LinearLayout(this).apply {
+        buttons.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()

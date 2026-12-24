@@ -64,7 +64,7 @@
     <string name="ota_status_beacon">The bot is waiting for your position report (%s)</string>
     <string name="ota_beacon_sent">Position report sent for OTA</string>
     <string name="ota_export">Export ADIF</string>
-    <string name="ota_log_summary">%d contacts</string>
+    <string name="ota_log_summary">Contacts: %d</string>
     <string name="ota_waiting">Waiting to upload: %s</string>
     <string name="ota_hosted">hosted</string>
     <string name="ota_chased">chased</string>
