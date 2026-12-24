@@ -1,6 +1,7 @@
 package org.aprsdroid.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -15,12 +17,15 @@ import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
 import android.text.format.DateFormat
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.aprsdroid.app.settings.R
@@ -37,6 +42,7 @@ class OtaActivity : Activity(), LoadingIndicator {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
     private lateinit var content: LinearLayout
+    private lateinit var command: EditText
     private var tab = Tab.LIVE
     private var sender: AprsService.OtaSender? = null
     private var bound = false
@@ -71,21 +77,49 @@ class OtaActivity : Activity(), LoadingIndicator {
         SectionNavigation.setContent(this, R.layout.ota, R.id.hub, ui, detail = true)
         status = findViewById(R.id.ota_status)
         content = findViewById(R.id.ota_content)
+        command = findViewById(R.id.ota_command_input)
+        findViewById<View>(R.id.ota_cq).isSelected = true
+        findViewById<View>(R.id.ota_host).isSelected = true
+        findViewById<View>(R.id.ota_banner_beacon).isSelected = true
 
         action(R.id.ota_cq) { send("CQ!") }
-        findViewById<View>(R.id.ota_cq).isSelected = true
         action(R.id.ota_ping) { send("PING") }
         action(R.id.ota_chasers) { send("CHASERS!") }
-        action(R.id.ota_time) { send("TIME!") }
-        action(R.id.ota_host) { ask(R.string.ota_host, "", "HOST ") }
         action(R.id.ota_stay) { send("STAY") }
+        action(R.id.ota_host) { ask(R.string.ota_host, "", "HOST ") }
         action(R.id.ota_done_op) { ask(R.string.ota_done, "", "DONE ") }
-        action(R.id.ota_send_beacon) { beacon() }
-        action(R.id.ota_free_command) { ask(R.string.ota_command, "", "") }
+        action(R.id.ota_blast) { ask(R.string.ota_command, "", "BLAST ") }
+        listOf(R.id.ota_send_beacon, R.id.ota_hosting_beacon, R.id.ota_banner_beacon)
+            .forEach { action(it) { beacon() } }
+        action(R.id.ota_quick_ping) { send("PING") }
+        action(R.id.ota_quick_cq) { send("CQ!") }
+        action(R.id.ota_quick_time) { send("TIME!") }
+        action(R.id.ota_quick_plan) { ask(R.string.ota_command, "", "PLAN ") }
+        action(R.id.ota_quick_blast) { ask(R.string.ota_command, "", "BLAST ") }
+        action(R.id.ota_command_send) { sendTyped() }
+        command.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_SEND) sendTyped()
+            id == EditorInfo.IME_ACTION_SEND
+        }
         action(R.id.ota_live) { show(Tab.LIVE) }
         action(R.id.ota_console) { show(Tab.CONSOLE) }
         action(R.id.ota_log) { show(Tab.LOG) }
+        action(R.id.ota_handbook) { browse("https://aprsota.org/handbook") }
         action(R.id.ota_open_settings) { startActivity(Intent(this, OtaPrefs::class.java)) }
+    }
+
+    private fun browse(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (error: ActivityNotFoundException) {
+            toast(url)
+        }
+    }
+
+    /** Sends the console's command line; the text stays if it could not be sent. */
+    private fun sendTyped() {
+        val text = command.text.toString().trim()
+        if (text.isNotEmpty() && send(text)) command.setText("")
     }
 
     private fun action(id: Int, run: () -> Unit) = findViewById<View>(id).setOnClickListener { run() }
@@ -142,11 +176,12 @@ class OtaActivity : Activity(), LoadingIndicator {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
-    private fun send(command: String) {
+    private fun send(text: String): Boolean {
         val service = sender
         val error = if (service == null || !AprsService.running) getString(R.string.ota_error_tracking)
-            else service.send(command)
+            else service.send(text)
         if (error != null) toast(error)
+        return error == null
     }
 
     private fun beacon() {
@@ -183,45 +218,82 @@ class OtaActivity : Activity(), LoadingIndicator {
 
     private fun time(value: Long) = DateFormat.getTimeFormat(this).format(Date(value))
 
+    private fun visible(id: Int, shown: Boolean) {
+        findViewById<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
     private fun render() {
         val now = System.currentTimeMillis()
         val session = controller.session
         session.expire(now)
+
+        findViewById<TextView>(R.id.ota_badge).text = when {
+            session.hosting -> getString(R.string.ota_badge_on_air, ((session.hostUntil - now) / 60_000L).toInt())
+            session.chasing.isNotEmpty() -> getString(R.string.ota_chasing_badge) + " " + session.chasing
+            else -> getString(R.string.ota_standby)
+        }
         val lines = mutableListOf<String>()
         if (!AprsService.running) lines.add(getString(R.string.ota_error_tracking))
-        if (session.hosting) lines.add(getString(R.string.ota_status_hosting, time(session.hostUntil)))
-        if (session.chasing.isNotEmpty()) lines.add(getString(R.string.ota_status_chasing, session.chasing))
-        if (session.awaitingBeacon.isNotEmpty()) {
-            lines.add(getString(R.string.ota_status_beacon, session.awaitingBeacon))
+        if (session.hosting) {
+            lines.add(getString(R.string.ota_status_hosting, prefs.getCallSsid(), time(session.hostUntil)))
         }
-        status.text = lines.ifEmpty { listOf(getString(R.string.ota_status_idle)) }.joinToString("\n")
+        status.text = lines.joinToString("\n")
+        visible(R.id.ota_status, lines.isNotEmpty())
+
+        visible(R.id.ota_banner, session.awaitingBeacon.isNotEmpty())
+        if (session.awaitingBeacon.isNotEmpty()) {
+            findViewById<TextView>(R.id.ota_banner_text).text =
+                getString(R.string.ota_status_beacon, session.awaitingBeacon)
+        }
+        visible(R.id.ota_idle_actions, !session.hosting)
+        visible(R.id.ota_hosting_actions, session.hosting)
+        visible(R.id.ota_quick, tab == Tab.CONSOLE)
+        visible(R.id.ota_compose, tab == Tab.CONSOLE)
+
+        val ops = controller.ops.values.filter { it.expiresAt == null || it.expiresAt > now }
+        val qsos = controller.store.qsos()
+        findViewById<TextView>(R.id.ota_live).text = getString(R.string.ota_tab_live, ops.size)
+        findViewById<TextView>(R.id.ota_log).text = getString(R.string.ota_tab_log, qsos.size)
         listOf(R.id.ota_live, R.id.ota_console, R.id.ota_log).forEachIndexed { index, id ->
             findViewById<View>(id).isSelected = index == tab.ordinal
         }
+
         content.removeAllViews()
+        if (session.hosting && session.chasers.isNotEmpty()) renderChasers()
         when (tab) {
-            Tab.LIVE -> renderLive(now)
+            Tab.LIVE -> renderLive(now, ops)
             Tab.CONSOLE -> renderConsole()
-            Tab.LOG -> renderLog()
+            Tab.LOG -> renderLog(qsos)
         }
     }
 
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
     private fun heading(title: String) {
-        val view = layoutInflater.inflate(R.layout.settings_category, content, false) as TextView
-        view.setPadding(view.paddingLeft / 5, view.paddingTop / 3, 0, view.paddingBottom)
+        val view = TextView(this, null, 0, R.style.StationInfoHeading)
+        view.setPadding(dp(4), dp(4), 0, dp(6))
         view.text = title
         content.addView(view)
     }
 
-    private fun note(value: String) {
-        val view = TextView(this, null, 0, R.style.StationInfoHeading)
-        view.text = value
-        content.addView(view)
+    private class Action(val label: String, val primary: Boolean = false, val run: () -> Unit)
+
+    private fun buttons(row: LinearLayout, actions: List<Action>) {
+        actions.forEachIndexed { index, action ->
+            val button = Button(this, null, 0, R.style.OtaAction).apply {
+                text = action.label
+                isSelected = action.primary
+                setOnClickListener { action.run() }
+            }
+            row.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                if (index > 0) marginStart = dp(6)
+            })
+        }
     }
 
     /** One card; empty parts are hidden. */
-    private fun card(title: String, badge: String = "", detail: String = "", body: String = "",
-                     action: String = "", onAction: () -> Unit = {}): View {
+    private fun card(title: String = "", badge: String = "", time: String = "", detail: String = "",
+                     body: String = "", actions: List<Action> = emptyList()) {
         val row = layoutInflater.inflate(R.layout.ota_row, content, false)
         fun fill(id: Int, value: String) = row.findViewById<TextView>(id).apply {
             text = value
@@ -229,70 +301,131 @@ class OtaActivity : Activity(), LoadingIndicator {
         }
         fill(R.id.ota_row_title, title)
         fill(R.id.ota_row_badge, badge)
+        fill(R.id.ota_row_time, time)
         fill(R.id.ota_row_detail, detail)
         fill(R.id.ota_row_text, body)
-        fill(R.id.ota_row_action, action).setOnClickListener { onAction() }
+        val bar = row.findViewById<LinearLayout>(R.id.ota_row_actions)
+        if (actions.isEmpty()) bar.visibility = View.GONE else buttons(bar, actions)
         content.addView(row)
-        return row
     }
 
-    private fun renderLive(now: Long) {
+    private fun renderChasers() {
+        val chasers = controller.session.chasers
+        heading(getString(R.string.ota_chasers) + " (${chasers.size})")
+        chasers.forEach { call ->
+            card(call, actions = listOf(Action("QSL", true) {
+                contact("QSL", R.string.ota_qsl, call, OtaStore.QSL_MESSAGE)
+            }))
+        }
+    }
+
+    private fun renderLive(now: Long, ops: List<OtaProtocol.Op>) {
         val session = controller.session
-        if (session.chasers.isNotEmpty()) {
-            heading(getString(R.string.ota_chasers))
-            session.chasers.forEach { call ->
-                card(call, action = "QSL") { contact("QSL", R.string.ota_qsl, call, OtaStore.QSL_MESSAGE) }
-            }
+        // The idle button row already has CQ!; keep one within reach while hosting.
+        if (session.hosting) {
+            val row = LinearLayout(this)
+            buttons(row, listOf(Action("CQ!") { send("CQ!") }))
+            content.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
-        heading(getString(R.string.ota_on_air))
-        val ops = controller.ops.values.filter { it.expiresAt == null || it.expiresAt > now }
-        if (ops.isEmpty()) card("", body = getString(R.string.ota_no_ops))
+        if (ops.isEmpty()) card(body = getString(R.string.ota_no_ops))
         ops.sortedBy { session.hasWorked(it.station, now) }.forEach { op ->
-            val detail = listOfNotNull(
-                op.expiresAt?.let { getString(R.string.ota_minutes_left, (it - now) / 60_000L) },
-                if (session.hasWorked(op.station, now)) getString(R.string.ota_worked) else null
-            ).joinToString(" · ")
-            card(op.station, op.grid, detail, op.description, getString(R.string.ota_chase)) {
-                contact("CHASE", R.string.ota_chase, op.station, OtaStore.CHASE_MESSAGE)
-            }.setOnClickListener { send("INFO! ${op.station}") }
-        }
-    }
-
-    private fun renderConsole() {
-        val feed = controller.store.feed(100)
-        if (feed.isEmpty()) return note(getString(R.string.ota_console_empty))
-        feed.forEach {
-            card("", detail = time(it.time) + if (it.outgoing) "  ›" else "", body = it.text)
-        }
-    }
-
-    private fun renderLog() {
-        val qsos = controller.store.qsos()
-        val buttons = LinearLayout(this)
-        fun add(label: String, run: () -> Unit) {
-            val button = Button(this, null, 0, R.style.OtaAction).apply {
-                text = label
-                setOnClickListener { run() }
+            val worked = session.hasWorked(op.station, now)
+            val badge = when {
+                worked -> getString(R.string.ota_worked_badge)
+                session.chasing == op.station -> getString(R.string.ota_chasing_badge)
+                else -> ""
             }
-            val height = (44 * resources.displayMetrics.density).toInt()
-            buttons.addView(button, LinearLayout.LayoutParams(0, height, 1f).apply {
-                marginStart = height / 16
-                marginEnd = height / 16
+            val detail = listOfNotNull(
+                op.grid.ifEmpty { null },
+                op.qsos?.let { getString(R.string.ota_qso_count, it) },
+                op.points?.let { getString(R.string.ota_point_count, it) }
+            ).joinToString("  ·  ")
+            val left = op.expiresAt?.let { getString(R.string.ota_minutes_left, (it - now) / 60_000L) }.orEmpty()
+            val chase = getString(if (worked) R.string.ota_chase_again else R.string.ota_chase)
+            card(op.station, badge, left, detail, op.description, listOf(
+                Action(chase, !worked) { contact("CHASE", R.string.ota_chase, op.station, OtaStore.CHASE_MESSAGE) },
+                Action("Info") { send("INFO! ${op.station}") },
+                Action("Web ↗") { browse("https://aprsota.org/" + OtaProtocol.baseCall(op.station)) }
+            ))
+        }
+    }
+
+    /** Chat bubbles, oldest first. */
+    private fun renderConsole() {
+        val feed = controller.store.feed(100).reversed()
+        if (feed.isEmpty()) return card(body = getString(R.string.ota_console_empty))
+        feed.forEach { entry ->
+            val bubble = TextView(this).apply {
+                text = entry.text + "\n" + time(entry.time)
+                textSize = 14f
+                setTextColor(0xffe4eaf3.toInt())
+                setBackgroundResource(if (entry.outgoing) R.drawable.message_outgoing
+                    else R.drawable.message_incoming)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                maxWidth = resources.displayMetrics.widthPixels * 4 / 5
+            }
+            content.addView(bubble, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = if (entry.outgoing) Gravity.END else Gravity.START
+                bottomMargin = dp(6)
             })
         }
-        add(getString(R.string.ota_export)) { export(qsos) }
-        add("Upload QRZ") { upload(OtaUpload.Service.QRZ) }
-        add("Upload eQSL") { upload(OtaUpload.Service.EQSL) }
-        content.addView(buttons)
-        val waiting = OtaUpload.Service.values().filter { OtaUpload.isConfigured(controller.store, it) }
-            .joinToString("  ") { "${it.title}: ${OtaUpload.pending(controller.store, it).size}" }
-        note(getString(R.string.ota_log_summary, qsos.size) +
-            if (waiting.isEmpty()) "" else " · " + getString(R.string.ota_waiting, waiting))
-        controller.store.awards().forEach { card("", body = "★ $it") }
+        val scroll = findViewById<ScrollView>(R.id.ota_scroll)
+        scroll.post { scroll.scrollTo(0, content.height) }
+    }
+
+    private fun stats(qsos: List<OtaLogbook.Qso>) {
+        val today = DateFormat.format("yyyyMMdd", Date()).toString()
+        val row = LinearLayout(this)
+        listOf(
+            R.string.ota_stat_total to qsos.size,
+            R.string.ota_stat_chased to qsos.count { !it.hosted },
+            R.string.ota_stat_hosted to qsos.count { it.hosted },
+            R.string.ota_stat_stations to qsos.map { OtaProtocol.baseCall(it.station) }.distinct().size,
+            R.string.ota_stat_today to qsos.count {
+                DateFormat.format("yyyyMMdd", Date(it.workedAt)).toString() == today
+            }
+        ).forEachIndexed { index, (label, value) ->
+            val tile = TextView(this).apply {
+                text = "$value\n" + getString(label)
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(0xffe4eaf3.toInt())
+                setBackgroundResource(R.drawable.section_feed_background)
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (index > 0) marginStart = dp(6)
+                bottomMargin = dp(8)
+            })
+        }
+        content.addView(row)
+    }
+
+    private fun renderLog(qsos: List<OtaLogbook.Qso>) {
+        stats(qsos)
+        val awards = controller.store.awards()
+        if (awards.isNotEmpty()) {
+            heading(getString(R.string.ota_awards))
+            card(body = awards.joinToString("\n") { "★ $it" })
+        }
+        val band = controller.store.settings.getString(OtaStore.BAND, "2m") ?: "2m"
+        heading(getString(R.string.ota_history, band))
+        val row = LinearLayout(this)
+        fun upload(label: String, service: OtaUpload.Service): Action {
+            val waiting = if (OtaUpload.isConfigured(controller.store, service))
+                " (${OtaUpload.pending(controller.store, service).size})" else ""
+            return Action(label + waiting, waiting.isNotEmpty()) { upload(service) }
+        }
+        buttons(row, listOf(Action(getString(R.string.ota_export)) { export(qsos) },
+            upload("QRZ", OtaUpload.Service.QRZ), upload("eQSL", OtaUpload.Service.EQSL)))
+        content.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         qsos.forEach {
             val date = DateFormat.getDateFormat(this).format(Date(it.workedAt))
             val role = getString(if (it.hosted) R.string.ota_hosted else R.string.ota_chased)
-            card(it.station, role, "$date ${time(it.workedAt)}", it.text)
+            card(it.station, role, "$date ${time(it.workedAt)}", it.grid, it.text)
         }
     }
 

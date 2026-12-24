@@ -96,6 +96,7 @@
         android:configChanges="orientation|keyboardHidden|screenSize" />
     <receiver android:name=".MessageReplyReceiver" android:exported="false" />
 	<activity android:name=".OtaActivity" android:label="@string/ota_title"
+		android:windowSoftInputMode="stateHidden|adjustResize"
 		android:exported="false"
 		android:theme="@style/SectionHeaderTheme"
 		android:launchMode="singleTop"
