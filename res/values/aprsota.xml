@@ -7,7 +7,7 @@
     <string name="ota_auto_beacon_summary">Send your position when the OTA bot asks for it</string>
     <string name="ota_chase_message">Default chase message</string>
     <string name="ota_qsl_message">Default QSL message</string>
-    <string name="ota_message_summary">When set, the button sends at once</string>
+    <string name="ota_message_summary">When set, the button sends at once. Hold the button to change the message.</string>
     <string name="ota_api">aprsota.org API (optional)</string>
     <string name="ota_api_token">API token</string>
     <string name="ota_api_token_summary">Keeps the live list current over the internet. Tokens come from aprsota.org by email.</string>
@@ -96,6 +96,18 @@
     <string name="ota_console_empty">Nothing sent or received yet</string>
     <string name="ota_command_field">Send a command: PLAN, BLAST, HELP…</string>
 
+    <string name="ota_sent">Sent: %s</string>
+    <string name="ota_beacon_sent">Position beacon sent</string>
+    <string name="ota_waiting_ack">Waiting for OTA to acknowledge %s…</string>
+    <string name="ota_no_ack">No acknowledgement from OTA for %s</string>
+    <string name="ota_templates">Templates</string>
+    <string name="ota_save_template">Save as template</string>
+    <string name="ota_template_saved">Template saved</string>
+    <string name="ota_template_delete">Delete template</string>
+    <string name="ota_template_needs_text">Type a message first</string>
+    <string name="ota_templates_empty">No templates yet. Type a message and save it to reuse it.</string>
+    <string name="ota_checking">Checking %s…</string>
+
     <style name="OtaAction" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">44dp</item>
@@ -105,7 +117,7 @@
         <item name="android:minHeight">0dp</item>
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingEnd">4dp</item>
-        <item name="android:background">@drawable/message_filter_background</item>
+        <item name="android:background">@drawable/ota_button_background</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">#D3E4F8</item>
         <item name="android:textSize">14sp</item>

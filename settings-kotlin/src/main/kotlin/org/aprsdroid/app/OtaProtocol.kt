@@ -301,3 +301,17 @@ object OtaProtocol {
         }
     }
 }
+
+/** The operator's saved messages for one command, one per line. */
+object OtaTemplates {
+    fun list(stored: String): List<String> = stored.split('\n').filter { it.isNotEmpty() }
+
+    fun add(stored: String, message: String): String {
+        val text = message.replace('\n', ' ').trim()
+        if (text.isEmpty()) return stored
+        return (list(stored).filter { it != text } + text).joinToString("\n")
+    }
+
+    fun remove(stored: String, message: String): String =
+        list(stored).filter { it != message }.joinToString("\n")
+}

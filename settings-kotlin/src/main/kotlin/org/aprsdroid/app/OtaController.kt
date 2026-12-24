@@ -3,6 +3,7 @@ package org.aprsdroid.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import org.aprsdroid.app.settings.R
 
 // The APRS OTA session shared by the service and the screen. Main thread only.
 internal class OtaController private constructor(private val context: Context) {
@@ -24,6 +25,27 @@ internal class OtaController private constructor(private val context: Context) {
 
     fun note(text: String) {
         store.addFeed(false, "* $text", System.currentTimeMillis())
+        changed()
+    }
+
+    /** Commands transmitted and not yet acknowledged, by message number. */
+    val waiting = linkedMapOf<String, String>()
+
+    fun expect(id: String, text: String) {
+        waiting[id] = text
+        changed()
+    }
+
+    fun answered(id: String) {
+        if (waiting.remove(id) != null) changed()
+    }
+
+    fun unanswered(id: String) {
+        waiting.remove(id)?.let { note(context.getString(R.string.ota_no_ack, it)) }
+    }
+
+    fun stopWaiting() {
+        waiting.clear()
         changed()
     }
 

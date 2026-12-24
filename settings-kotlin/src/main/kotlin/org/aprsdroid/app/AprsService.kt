@@ -48,6 +48,7 @@ class AprsService : Service(), PacketServiceHost {
 
         override fun otaAcknowledged(id: String) {
             otaPending.remove(id)?.let(handler::removeCallbacks)
+            OtaController.get(this@AprsService).answered(id)
         }
 
         override fun otaPrompted() {
@@ -323,6 +324,7 @@ class AprsService : Service(), PacketServiceHost {
             otaPending.remove(id)?.let(handler::removeCallbacks)
             transmitOta(text, command, id, OTA_RETRIES)
             controller.sent(text)
+            controller.expect(id, text)
             return null
         }
 
@@ -338,12 +340,14 @@ class AprsService : Service(), PacketServiceHost {
             // HOST and QSL are never copied to APRS-IS.
             if (!OtaProtocol.isRfOnly(command)) sendIsPacket(packet.toString())
         }
-        if (retries == 0) {
-            otaPending.remove(id)
-            return
-        }
         val retry = Runnable {
-            if (running) transmitOta(text, command, id, retries - 1) else otaPending.remove(id)
+            if (running && retries > 0) {
+                transmitOta(text, command, id, retries - 1)
+            } else {
+                // The last try has had its time to be acknowledged.
+                otaPending.remove(id)
+                OtaController.get(this).unanswered(id)
+            }
         }
         otaPending[id] = retry
         handler.postDelayed(retry, OTA_RETRY_MS)
@@ -502,6 +506,7 @@ class AprsService : Service(), PacketServiceHost {
         clearStatusRepeat()
         otaPending.values.forEach(handler::removeCallbacks)
         otaPending.clear()
+        OtaController.get(this).stopWaiting()
         val previous = poster
         running = false
         link_error = 0

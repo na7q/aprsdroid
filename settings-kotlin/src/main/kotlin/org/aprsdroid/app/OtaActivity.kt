@@ -46,6 +46,8 @@ class OtaActivity : Activity(), LoadingIndicator {
     private lateinit var content: LinearLayout
     private lateinit var command: EditText
     private var keyboardOpen = false
+    private var announced = 0L
+    private var lastToast: Toast? = null
     private var tab = Tab.LIVE
     private var sender: AprsService.OtaSender? = null
     private var bound = false
@@ -62,7 +64,10 @@ class OtaActivity : Activity(), LoadingIndicator {
     }
 
     private val changes = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = render()
+        override fun onReceive(context: Context, intent: Intent) {
+            announce()
+            render()
+        }
     }
 
     private val tick = object : Runnable {
@@ -108,6 +113,7 @@ class OtaActivity : Activity(), LoadingIndicator {
         action(R.id.ota_quick_plan) { ask(R.string.ota_command, "", "PLAN ") }
         action(R.id.ota_quick_blast) { ask(R.string.ota_command, "", "BLAST ") }
         action(R.id.ota_command_send) { sendTyped() }
+        action(R.id.ota_command_templates) { ask(R.string.ota_templates, command.text.toString(), "") }
         command.setOnEditorActionListener { _, id, _ ->
             if (id == EditorInfo.IME_ACTION_SEND) sendTyped()
             id == EditorInfo.IME_ACTION_SEND
@@ -145,6 +151,7 @@ class OtaActivity : Activity(), LoadingIndicator {
 
     override fun onStart() {
         super.onStart()
+        announced = controller.store.feed(1).firstOrNull()?.time ?: 0L
         registerAppReceiver(changes, IntentFilter(OtaController.CHANGED))
         bound = bindService(AprsService.intent(this, AprsService.OTA_BIND), connection, 0)
         tick.run()
@@ -185,13 +192,25 @@ class OtaActivity : Activity(), LoadingIndicator {
         render()
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    // One at a time, so the newest result is not stuck behind older ones.
+    private fun toast(message: String) {
+        lastToast?.cancel()
+        lastToast = Toast.makeText(this, message, Toast.LENGTH_LONG).also { it.show() }
+    }
+
+    /** Shows what has just come in; the console already lists it. */
+    private fun announce() {
+        val fresh = controller.store.feed(10).filter { !it.outgoing && it.time > announced }
+        val newest = fresh.firstOrNull() ?: return
+        announced = newest.time
+        if (tab != Tab.CONSOLE) toast(newest.text.removePrefix("* "))
+    }
 
     private fun send(text: String): Boolean {
         val service = sender
         val error = if (service == null || !AprsService.running) getString(R.string.ota_error_tracking)
             else service.send(text)
-        if (error != null) toast(error)
+        toast(error ?: getString(R.string.ota_sent, text.trim()))
         return error == null
     }
 
@@ -199,7 +218,7 @@ class OtaActivity : Activity(), LoadingIndicator {
         val service = sender
         val error = if (service == null || !AprsService.running) getString(R.string.ota_error_tracking)
             else service.beacon()
-        if (error != null) toast(error)
+        toast(error ?: getString(R.string.ota_beacon_sent))
     }
 
     /** Asks for the free text of a command, starting from [initial]. */
@@ -213,18 +232,96 @@ class OtaActivity : Activity(), LoadingIndicator {
         AlertDialog.Builder(this, R.style.RoundedAlertDialogTheme)
             .setTitle(title)
             .setMessage(prefix.ifEmpty { getString(R.string.ota_command_hint) })
-            .setView(input)
+            .setView(withTemplates(input, prefix.substringBefore(' ').ifEmpty { "COMMAND" }))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.ota_send) { _, _ -> send(prefix + input.text) }
             .show()
     }
 
-    /** A saved default message sends at once; otherwise ask for one. */
-    private fun contact(verb: String, title: Int, station: String, key: String) {
+    private fun templates(kind: String) =
+        controller.store.settings.getString(OtaStore.TEMPLATES + kind, "").orEmpty()
+
+    /** The message field, a button to keep what is in it, and the saved messages to pick from. */
+    private fun withTemplates(input: EditText, kind: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun store(value: String) =
+            controller.store.settings.edit().putString(OtaStore.TEMPLATES + kind, value).apply()
+
+        fun fill() {
+            list.removeAllViews()
+            val saved = OtaTemplates.list(templates(kind))
+            if (saved.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    setText(R.string.ota_templates_empty)
+                    setTextColor(0xffaab6c6.toInt())
+                    textSize = 13f
+                })
+            }
+            saved.forEach { message ->
+                val row = LinearLayout(this).apply { setBackgroundResource(R.drawable.ota_button_background) }
+                row.addView(TextView(this).apply {
+                    text = message
+                    textSize = 14f
+                    setTextColor(0xffe4eaf3.toInt())
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(44)
+                    setPadding(dp(12), dp(6), dp(8), dp(6))
+                    setOnClickListener {
+                        input.setText(message)
+                        input.setSelection(input.text.length)
+                    }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "✕"
+                    gravity = Gravity.CENTER
+                    setTextColor(0xffffb7af.toInt())
+                    contentDescription = getString(R.string.ota_template_delete)
+                    setOnClickListener {
+                        store(OtaTemplates.remove(templates(kind), message))
+                        fill()
+                    }
+                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                list.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            }
+        }
+
+        box.addView(input)
+        val save = Button(this, null, 0, R.style.OtaAction).apply {
+            setText(R.string.ota_save_template)
+            setOnClickListener {
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) toast(getString(R.string.ota_template_needs_text))
+                else {
+                    store(OtaTemplates.add(templates(kind), text))
+                    fill()
+                    toast(getString(R.string.ota_template_saved))
+                }
+            }
+        }
+        box.addView(save, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(6)
+        })
+        box.addView(list)
+        fill()
+        return ScrollView(this).apply { addView(box) }
+    }
+
+    /**
+     * A saved default message sends at once, unless there are templates to choose from
+     * or the button was held ([choose]).
+     */
+    private fun contact(verb: String, title: Int, station: String, key: String, choose: Boolean = false) {
         val saved = controller.store.settings.getString(key, "").orEmpty().trim()
         val prefix = "$verb $station "
-        if (saved.isNotEmpty() && OtaProtocol.isValidText(prefix + saved)) send(prefix + saved)
-        else ask(title, "", prefix)
+        if (!choose && saved.isNotEmpty() && OtaProtocol.isValidText(prefix + saved) &&
+            OtaTemplates.list(templates(verb)).isEmpty()) send(prefix + saved)
+        else ask(title, saved, prefix)
     }
 
     private fun time(value: Long) = DateFormat.getTimeFormat(this).format(Date(value))
@@ -247,6 +344,10 @@ class OtaActivity : Activity(), LoadingIndicator {
         if (!AprsService.running) lines.add(getString(R.string.ota_error_tracking))
         if (session.hosting) {
             lines.add(getString(R.string.ota_status_hosting, prefs.getCallSsid(), time(session.hostUntil)))
+        }
+        if (!AprsService.running) controller.waiting.clear()
+        if (controller.waiting.isNotEmpty()) {
+            lines.add(getString(R.string.ota_waiting_ack, controller.waiting.values.joinToString(", ")))
         }
         status.text = lines.joinToString("\n")
         // With the keyboard up, the console needs the room more than the header and buttons do.
@@ -290,7 +391,8 @@ class OtaActivity : Activity(), LoadingIndicator {
         content.addView(view)
     }
 
-    private class Action(val label: String, val primary: Boolean = false, val run: () -> Unit)
+    private class Action(val label: String, val primary: Boolean = false, val held: (() -> Unit)? = null,
+                         val run: () -> Unit)
 
     private fun buttons(row: LinearLayout, actions: List<Action>) {
         actions.forEachIndexed { index, action ->
@@ -298,6 +400,7 @@ class OtaActivity : Activity(), LoadingIndicator {
                 text = action.label
                 isSelected = action.primary
                 setOnClickListener { action.run() }
+                action.held?.let { held -> setOnLongClickListener { held(); true } }
             }
             row.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                 if (index > 0) marginStart = dp(6)
@@ -327,7 +430,8 @@ class OtaActivity : Activity(), LoadingIndicator {
         val chasers = controller.session.chasers
         heading(getString(R.string.ota_chasers) + " (${chasers.size})")
         chasers.forEach { call ->
-            card(call, actions = listOf(Action("QSL", true) {
+            card(call, actions = listOf(Action("QSL", true,
+                { contact("QSL", R.string.ota_qsl, call, OtaStore.QSL_MESSAGE, choose = true) }) {
                 contact("QSL", R.string.ota_qsl, call, OtaStore.QSL_MESSAGE)
             }))
         }
@@ -358,7 +462,9 @@ class OtaActivity : Activity(), LoadingIndicator {
             val left = op.expiresAt?.let { getString(R.string.ota_minutes_left, (it - now) / 60_000L) }.orEmpty()
             val chase = getString(if (worked) R.string.ota_chase_again else R.string.ota_chase)
             card(op.station, badge, left, detail, op.description, listOf(
-                Action(chase, !worked) { contact("CHASE", R.string.ota_chase, op.station, OtaStore.CHASE_MESSAGE) },
+                Action(chase, !worked,
+                    { contact("CHASE", R.string.ota_chase, op.station, OtaStore.CHASE_MESSAGE, choose = true) }
+                ) { contact("CHASE", R.string.ota_chase, op.station, OtaStore.CHASE_MESSAGE) },
                 Action("Info") { send("INFO! ${op.station}") },
                 Action("Web ↗") { browse("https://aprsota.org/" + OtaProtocol.baseCall(op.station)) }
             ))
@@ -446,8 +552,9 @@ class OtaActivity : Activity(), LoadingIndicator {
     private fun upload(service: OtaUpload.Service) {
         toast(getString(R.string.ota_uploading, service.title))
         OtaUpload.upload(this, service) {
-            toast(it)
             controller.note(it)
+            announced = controller.store.feed(1).firstOrNull()?.time ?: announced
+            toast(it)
         }
     }
 

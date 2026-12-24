@@ -79,6 +79,16 @@ public class OtaTest {
         assertTrue(logbook.eqslFile("me", "p w", record).contains("<EQSL_PSWD:3>p w "));
     }
 
+    @Test public void templates() {
+        OtaTemplates t = OtaTemplates.INSTANCE;
+        String saved = t.add(t.add("", " 599 from EM63 "), "73");
+        assertEquals("599 from EM63\n73", saved);
+        assertEquals("73\n599 from EM63", t.add(saved, "599 from EM63"));
+        assertEquals(saved, t.add(saved, "  "));
+        assertEquals("73", t.remove(saved, "599 from EM63"));
+        assertTrue(t.list("").isEmpty());
+    }
+
     @Test public void serviceReplies() {
         assertEquals(OtaLogbook.Outcome.SENT, logbook.parseQrz("RESULT=OK&LOGID=1&COUNT=1").getOutcome());
         assertEquals(OtaLogbook.Outcome.DUPLICATE,

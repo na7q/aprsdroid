@@ -147,6 +147,8 @@ internal class OtaStore private constructor(context: Context) :
         const val CHASE_MESSAGE = "ota_chase_message"
         const val QSL_MESSAGE = "ota_qsl_message"
         const val BAND = "ota_band"
+        /** Followed by the command the templates belong to. */
+        const val TEMPLATES = "ota_templates_"
         const val API_TOKEN = "ota_api_token"
         const val QRZ_KEY = "ota_qrz_key"
         const val EQSL_USER = "ota_eqsl_user"

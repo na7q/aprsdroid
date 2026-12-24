@@ -28,6 +28,8 @@ class OtaPrefs : XmlPreferenceActivity(R.xml.aprsota) {
 
     private fun test(key: String, service: OtaUpload.Service) {
         findPreference(key).setOnPreferenceClickListener {
+            Toast.makeText(applicationContext, getString(R.string.ota_checking, service.title),
+                Toast.LENGTH_SHORT).show()
             OtaUpload.test(this, service) { Toast.makeText(applicationContext, it, Toast.LENGTH_LONG).show() }
             true
         }

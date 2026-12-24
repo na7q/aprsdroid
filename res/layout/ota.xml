@@ -127,6 +127,10 @@
             android:textColor="#F0F3F8" android:textSize="14sp"
             android:inputType="text" android:imeOptions="actionSend"
             android:maxLength="@integer/aprs_message_limit" />
+        <Button android:id="@+id/ota_command_templates" style="@style/OtaAction"
+            android:layout_width="44dp" android:layout_weight="0"
+            android:layout_marginStart="6dp" android:layout_marginEnd="0dp"
+            android:text="★" android:contentDescription="@string/ota_templates" />
         <Button android:id="@+id/ota_command_send" style="@style/OtaAction"
             android:layout_width="72dp" android:layout_weight="0"
             android:layout_marginStart="6dp" android:layout_marginEnd="0dp"
