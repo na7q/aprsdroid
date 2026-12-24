@@ -7,4 +7,8 @@
         android:entries="@array/p_varahf_ptt_e"
         android:entryValues="@array/p_varahf_ptt_ev"
         android:defaultValue="vox" />
+    <Preference
+        android:key="rx_audio"
+        android:title="@string/rx_audio"
+        android:summary="@string/rx_audio_summary" />
 </PreferenceScreen>
