@@ -331,16 +331,19 @@ class AprsService : Service(), PacketServiceHost {
     }
 
     private fun transmitOta(text: String, command: String, id: String, retries: Int) {
-        val packet = newPacket(MessagePacket(OtaProtocol.BOT, text, id))
-        sendPacket(packet)
-        // HOST and QSL are never copied to APRS-IS.
-        if (!OtaProtocol.isRfOnly(command)) sendIsPacket(packet.toString())
+        // A retry that falls while the link is down is skipped, not the ones after it.
+        if (canPublishObjects()) {
+            val packet = newPacket(MessagePacket(OtaProtocol.BOT, text, id))
+            sendPacket(packet)
+            // HOST and QSL are never copied to APRS-IS.
+            if (!OtaProtocol.isRfOnly(command)) sendIsPacket(packet.toString())
+        }
         if (retries == 0) {
             otaPending.remove(id)
             return
         }
         val retry = Runnable {
-            if (canPublishObjects()) transmitOta(text, command, id, retries - 1) else otaPending.remove(id)
+            if (running) transmitOta(text, command, id, retries - 1) else otaPending.remove(id)
         }
         otaPending[id] = retry
         handler.postDelayed(retry, OTA_RETRY_MS)
