@@ -34,6 +34,7 @@ class GoogleMapAct : MapScreen() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        MapModes.applyGoogleMapsKey(this)
         if (isCoordinateChooser) setContentView(R.layout.googlemapview)
         else SectionNavigation.setContent(this, R.layout.googlemapview, R.id.map, ui)
         mapView.onCreate(state)

@@ -8,6 +8,7 @@ import android.os.Bundle
 class APRSdroidApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        MapModes.applyGoogleMapsKey(this)
         ServiceNotifier.setupChannels(this)
         if (Build.VERSION.SDK_INT >= 35) {
             registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
