@@ -20,10 +20,8 @@
             android:layout_marginTop="3dp" android:paddingLeft="4dp" android:paddingRight="4dp">
             <TextView android:id="@id/listts" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#ABADB3" />
-            <TextView android:id="@+id/message_receipt" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:layout_marginLeft="6dp"
-                android:contentDescription="@string/msg_acknowledged" android:text="✓"
-                android:textSize="14sp" android:textStyle="bold" android:textColor="#8ED2FF"
+            <ImageView android:id="@+id/message_receipt" android:layout_width="16dp"
+                android:layout_height="16dp" android:layout_marginStart="6dp"
                 android:visibility="gone" />
             <TextView android:id="@id/liststatus" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginLeft="8dp"

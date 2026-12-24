@@ -20,18 +20,33 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
     private val maxRetries = prefs.getStringInt("p.messaging", 7)
     private val retryInterval = prefs.getStringInt("p.retry", 30)
     private val lastAckTimestamps = mutableMapOf<Pair<String, String?>, Long>()
+    private val receipts = linkedSetOf<Long>()
+    private var receiptTickScheduled = false
+    private val receiptSender = Runnable {
+        receiptTickScheduled = false
+        sendReadReceipt()
+    }
     private val pendingSender = Runnable { sendPendingMessages() }
 
     fun createMessageNotifier(): BroadcastReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = sendPendingMessages()
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != AprsService.SEND_READ_RECEIPTS) {
+                sendPendingMessages()
+            } else if (prefs.getBoolean(ReadReceipts.ENABLED, false) && sender.canSendBroadcast()) {
+                val ids = intent.getLongArrayExtra(AprsService.READ_RECEIPT_ROWS) ?: return
+                receipts.addAll(ids.toList())
+                if (!receiptTickScheduled) sendReadReceipt()
+            }
+        }
     }
 
     private fun notifyMessage(timestamp: Long, source: String, message: MessagePacket,
-                              kind: MessageKind = MessageKind.DIRECT, call: String = source) {
-        val stored = database.addMessage(timestamp, source, message, kind, call)
+                              kind: MessageKind = MessageKind.DIRECT, call: String = source,
+                              receiptTarget: String? = null) {
+        val stored = database.addMessage(timestamp, source, message, kind, call, receiptTarget)
         if (kind != MessageKind.DIRECT && !stored) return
         if (stored) notifyUpdated()
-        if (stored && kind != MessageKind.BULLETIN) {
+        if (stored) {
             ServiceNotifier.notifyMessage(host.service, prefs.prefs, call,
                 if (kind == MessageKind.DIRECT) message.messageBody else "$source: ${message.messageBody}", kind)
         }
@@ -69,12 +84,22 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
             return
         }
         if (message.isAck || message.isRej) {
-            database.updateMessageAcked(source, id,
+            val originalId = if (message.isAck) ReadReceipts.originalId(id) else null
+            val delivered = database.updateMessageAcked(source, id,
                 if (message.isAck) Message.TYPE_OUT_ACKED else Message.TYPE_OUT_REJECTED)
-            notifyUpdated()
+            if (originalId == null || delivered > 0) {
+                notifyUpdated()
+            } else if (prefs.getBoolean(ReadReceipts.ENABLED, false) &&
+                database.updateMessageRead(source, originalId, timestamp) > 0) {
+                notifyUpdated()
+            }
             return
         }
-        notifyMessage(timestamp, source, message)
+        val canReadReceipt = prefs.getBoolean(ReadReceipts.ENABLED, false) &&
+            !source.equals(myCall, ignoreCase = true) &&
+            !source.substringBefore('-').equals("SMS", ignoreCase = true) &&
+            ReadReceipts.companionId(id) != null
+        notifyMessage(timestamp, source, message, receiptTarget = myCall.takeIf { canReadReceipt })
         if (id.isNullOrEmpty()) return
         val duplicateWindow = prefs.getStringInt("p.ackdupe", 0) * 1000L
         val key = source to id
@@ -86,6 +111,24 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (usedMyCall in usedDigi.split(',') || usedMyCall in packet.digiString.split(',')) return
         sender.send(MessagePacket(source, "ack", id))
         lastAckTimestamps[key] = System.currentTimeMillis()
+    }
+
+    private fun sendReadReceipt() {
+        if (!prefs.getBoolean(ReadReceipts.ENABLED, false) || !sender.canSendBroadcast()) {
+            receipts.clear()
+            return
+        }
+        val now = System.currentTimeMillis()
+        while (receipts.isNotEmpty()) {
+            val rowId = receipts.first()
+            receipts.remove(rowId)
+            val (call, id) = database.claimReadReceipt(rowId, prefs.getCallSsid(), now) ?: continue
+            sender.send(MessagePacket(call, "ack", id))
+            // Space out receipts when several rows become visible together.
+            receiptTickScheduled = true
+            host.handler.postDelayed(receiptSender, 5_000L)
+            return
+        }
     }
 
     private fun retryDelay(retryCount: Int): Long =
@@ -138,6 +181,9 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
     }
 
     fun stopTracking() {
+        host.handler.removeCallbacks(receiptSender)
+        receiptTickScheduled = false
+        receipts.clear()
         stop()
         database.stopSessionBulletinRepeats()
     }

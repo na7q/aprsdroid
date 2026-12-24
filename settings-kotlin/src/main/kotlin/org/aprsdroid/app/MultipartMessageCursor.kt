@@ -10,7 +10,7 @@ internal data class OutgoingMessagePart(
     val expectsAck: Boolean,
     val text: String
 ) {
-    val acked get() = expectsAck && type == Message.TYPE_OUT_ACKED
+    val acked get() = expectsAck && (type == Message.TYPE_OUT_ACKED || type == Message.TYPE_OUT_READ)
     val pending get() = type == Message.TYPE_OUT_NEW
 }
 

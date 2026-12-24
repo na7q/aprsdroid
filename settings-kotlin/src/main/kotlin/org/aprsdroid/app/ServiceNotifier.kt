@@ -68,13 +68,14 @@ object ServiceNotifier {
             .setData(Uri.parse(call))
             .putExtra(MessageKind.EXTRA, kind.id)
         val now = System.currentTimeMillis()
+        val title = if (kind == MessageKind.BULLETIN) context.getString(R.string.msg_bulletin_title, call) else call
         val notification = builder(context, MESSAGE_CHANNEL)
-            .setContentTitle(call)
+            .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(PendingIntent.getActivity(context, kind.id, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setSmallIcon(R.drawable.icon)
-            .setTicker("$call: $message")
+            .setTicker("$title: $message")
             .setWhen(now)
             .setAutoCancel(true)
         if (kind == MessageKind.DIRECT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

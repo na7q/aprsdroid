@@ -147,6 +147,7 @@ class StorageDatabase(context: Context) :
         const val GROUP_LAST_HEARD = "group_last_heard"
         const val MULTIPART_ID = "multipart_id"
         const val UNREAD = "unread"
+        const val RECEIPT_TARGET = "receipt_target"
         const val UNREAD_COUNT = "unread_count"
         const val DELIVERY_TYPE = "delivery_type"
         val TABLE_CREATE = """CREATE TABLE %s (%s INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -174,6 +175,7 @@ class StorageDatabase(context: Context) :
         const val TYPE_OUT_REJECTED    = 4
         const val TYPE_OUT_ABORTED    = 5
         const val TYPE_OUT_SENT       = 6
+        const val TYPE_OUT_READ       = 7
 
     }
 
@@ -195,6 +197,7 @@ class StorageDatabase(context: Context) :
         addRepeatExtraColumn(db)
         addRepeatConfiguredColumn(db)
         addMultipartColumn(db)
+        addReadReceiptColumn(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -214,6 +217,11 @@ class StorageDatabase(context: Context) :
         if (from < 10 && to >= 10) addRepeatExtraColumn(db)
         if (from < 11 && to >= 11) addRepeatConfiguredColumn(db)
         if (from < 12 && to >= 12) addMultipartColumn(db)
+        if (from < 13 && to >= 13) addReadReceiptColumn(db)
+    }
+
+    private fun addReadReceiptColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN ${Message.RECEIPT_TARGET} TEXT")
     }
 
     private fun addMultipartColumn(db: SQLiteDatabase) {
@@ -305,10 +313,15 @@ class StorageDatabase(context: Context) :
     private fun isMessageDuplicate(call: String, source: String, message: MessagePacket,
                                    currentTs: Long, kind: MessageKind): Boolean {
         if (kind == MessageKind.BULLETIN) {
-            return readableDatabase.query(Message.TABLE, arrayOf(Message.TEXT),
-                "type = 1 AND call = ? AND is_group = ? AND sender = ?",
-                arrayOf(call, kind.id.toString(), source), null, null, "_id DESC", "1")
-                .use { it.moveToFirst() && it.getString(0) == message.messageBody }
+            val window = prefs.bulletinDuplicateWindowMs()
+            if (window == 0L) return false
+            // Only accepted copies become rows, so a suppressed repeat cannot extend the window.
+            val selection = """type = ? AND call = ? AND is_group = ? AND sender = ? COLLATE NOCASE
+                AND text = ? AND ts > ? AND ts <= ?"""
+            val args = arrayOf(Message.TYPE_INCOMING.toString(), call, kind.id.toString(), source,
+                message.messageBody, (currentTs - window).toString(), currentTs.toString())
+            return readableDatabase.query(Message.TABLE, arrayOf(Message._ID), selection, args,
+                null, null, null, "1").use { it.moveToFirst() }
         }
         var selection = "type = 1 AND call = ? AND is_group = ? AND COALESCE(msgid, '') = ? AND text = ?"
         var args = arrayOf(call, kind.id.toString(), message.messageNumber.orEmpty(), message.messageBody)
@@ -329,10 +342,10 @@ class StorageDatabase(context: Context) :
     }
 
     fun addMessage(ts: Long, sourceCall: String, message: MessagePacket,
-                   kind: MessageKind, call: String): Boolean {
+                   kind: MessageKind, call: String, receiptTarget: String? = null): Boolean {
         if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
             return storeIncomingMessage(ts, sourceCall, message, kind, call,
-                isMessageDuplicate(call, sourceCall, message, ts, kind))
+                isMessageDuplicate(call, sourceCall, message, ts, kind), receiptTarget)
         }
 
         val db = writableDatabase
@@ -361,10 +374,17 @@ class StorageDatabase(context: Context) :
     }
 
     private fun storeIncomingMessage(ts: Long, sourceCall: String, message: MessagePacket,
-                                     kind: MessageKind, call: String, duplicate: Boolean): Boolean {
+                                     kind: MessageKind, call: String, duplicate: Boolean, receiptTarget: String? = null): Boolean {
         if (duplicate) {
             Log.i(TAG, "received duplicate message from $sourceCall: $message")
             return false
+        }
+        val eligibleTarget = receiptTarget?.takeUnless {
+            readableDatabase.query(Message.TABLE, arrayOf(Message._ID),
+                """type = ${Message.TYPE_INCOMING} AND is_group = ${MessageKind.DIRECT.id}
+                    AND call = ? COLLATE NOCASE AND msgid = ? AND receipt_target = '' AND ts >= ?""",
+                arrayOf(call, message.messageNumber, (ts - ReadReceipts.MAX_AGE_MS).toString()),
+                null, null, null, "1").use { it.moveToFirst() }
         }
         addMessage(ContentValues().apply {
             put(Message.TS, ts)
@@ -375,6 +395,7 @@ class StorageDatabase(context: Context) :
                 put(Message.SENDER, sourceCall)
             }
             put(Message.MSGID, message.messageNumber)
+            if (eligibleTarget != null) put(Message.RECEIPT_TARGET, eligibleTarget)
             put(Message.TYPE, Message.TYPE_INCOMING)
             put(Message.UNREAD, 1)
             put(Message.TEXT, message.messageBody)
@@ -497,7 +518,7 @@ class StorageDatabase(context: Context) :
         val selection = "call = ? AND is_group = ?"
         val args = arrayOf(call, kind.id.toString())
         val columns = Message.COLUMNS + arrayOf(Message.REPEAT_LIMIT, Message.REPEAT_EXTRA,
-            Message.REPEAT_CONFIGURED, Message.MULTIPART_ID)
+            Message.REPEAT_CONFIGURED, Message.MULTIPART_ID, Message.RECEIPT_TARGET)
         if (kind != MessageKind.GROUP || !useRollingGroupFilter()) {
             return readableDatabase.query(Message.TABLE, columns, selection,
                 args, null, null, "_id ASC", null)
@@ -536,18 +557,22 @@ class StorageDatabase(context: Context) :
             arrayOf(retries.toString()), null, null, "_id ASC", null)
 
     internal fun queueOutgoingMessage(call: String, parts: List<String>, assignIds: Boolean, kind: MessageKind,
-                                      broadcastRepeat: BroadcastRepeat, digiPathOverride: String? = null) {
+                                      broadcastRepeat: BroadcastRepeat, digiPathOverride: String? = null): Boolean {
         val db = writableDatabase
         val timestamp = System.currentTimeMillis()
         db.beginTransaction()
         try {
+            val numbered = assignIds && kind == MessageKind.DIRECT
+            val shortIds = if (numbered && prefs.getBoolean(ReadReceipts.ENABLED, false)) {
+                allocateReadReceiptIds(db, call, parts.size) ?: return false
+            } else null
             if (kind == MessageKind.BULLETIN) {
                 db.execSQL("""UPDATE messages SET type = CASE WHEN retrycnt > 0 THEN 3 ELSE 5 END,
                     repeat_mode = 0, repeat_extra = 0 WHERE call = ? AND is_group = ? AND type = 2""",
                     arrayOf(call, kind.id.toString()))
             }
             var multipartId: Long? = null
-            for (part in parts) {
+            for ((index, part) in parts.withIndex()) {
                 val id = addMessage(ContentValues().apply {
                     multipartId?.let { put(Message.MULTIPART_ID, it) }
                     put(Message.TS, timestamp)
@@ -564,7 +589,7 @@ class StorageDatabase(context: Context) :
                     if (broadcastRepeat.mode == BroadcastRepeat.Mode.OFF && broadcastRepeat.extraSend) {
                         put(Message.REPEAT_EXTRA, 1)
                     }
-                    if (assignIds && kind == MessageKind.DIRECT) put(Message.MSGID, createMsgId(call))
+                    if (numbered) put(Message.MSGID, shortIds?.get(index) ?: createMsgId(call).toString())
                     put(Message.TYPE, Message.TYPE_OUT_NEW)
                     put(Message.TEXT, part)
                 })
@@ -574,9 +599,21 @@ class StorageDatabase(context: Context) :
                 }
             }
             db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }
+    }
+
+    private fun allocateReadReceiptIds(db: SQLiteDatabase, call: String, count: Int): List<String>? {
+        // A separate namespace keeps short IDs distinct from the existing numeric allocator.
+        val used = db.query(Message.TABLE, arrayOf(Message.MSGID),
+            """call = ? COLLATE NOCASE AND is_group = ${MessageKind.DIRECT.id}
+                AND type != ${Message.TYPE_INCOMING} AND msgid GLOB 'Q[0-9A-Z][0-9A-Z][0-9A-Z]'""",
+            arrayOf(call), null, null, null).use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+        return ReadReceipts.allocateIds(used, count)
     }
 
     fun addMessage(values: ContentValues): Long =
@@ -587,7 +624,7 @@ class StorageDatabase(context: Context) :
 
     internal fun updateMultipartMessage(id: Long, resend: Boolean) {
         val selection = if (resend) {
-            "${Message.TYPE} != ? OR ${Message.MSGID} IS NULL OR ${Message.MSGID} = ''"
+            "${Message.TYPE} NOT IN (?, ${Message.TYPE_OUT_READ}) OR ${Message.MSGID} IS NULL OR ${Message.MSGID} = ''"
         } else {
             "${Message.TYPE} = ?"
         }
@@ -608,6 +645,41 @@ class StorageDatabase(context: Context) :
     fun updateMessageAcked(call: String, msgid: String, type: Int): Int =
         writableDatabase.update(Message.TABLE, ContentValues().apply { put(Message.TYPE, type) },
             "type = 2 AND is_group = 0 AND call = ? AND msgid = ?", arrayOf(call, msgid))
+
+    internal fun claimReadReceipt(rowId: Long, ownCall: String, now: Long): Pair<String, String>? {
+        val db = writableDatabase
+        val cutoff = (now - ReadReceipts.MAX_AGE_MS).toString()
+        val eligible = """type = ${Message.TYPE_INCOMING} AND is_group = ${MessageKind.DIRECT.id}
+            AND receipt_target = ? COLLATE NOCASE AND ts >= ?"""
+        db.beginTransaction()
+        try {
+            val receipt = db.query(Message.TABLE, arrayOf(Message.CALL, Message.MSGID),
+                "_id = ? AND $eligible", arrayOf(rowId.toString(), ownCall, cutoff), null, null, null)
+                .use { rows ->
+                    if (!rows.moveToFirst()) return null
+                    val id = rows.getString(1)
+                    rows.getString(0) to id
+                }
+            val companion = ReadReceipts.companionId(receipt.second) ?: return null
+            // Retries can be stored as separate rows when the user's duplicate window is short.
+            db.update(Message.TABLE, ContentValues().apply { put(Message.RECEIPT_TARGET, "") },
+                "call = ? COLLATE NOCASE AND msgid = ? AND $eligible",
+                arrayOf(receipt.first, receipt.second, ownCall, cutoff))
+            db.setTransactionSuccessful()
+            return receipt.first to companion
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    internal fun updateMessageRead(call: String, msgId: String, now: Long): Int =
+        writableDatabase.update(Message.TABLE,
+            ContentValues().apply { put(Message.TYPE, Message.TYPE_OUT_READ) },
+            """_id = (SELECT MAX(_id) FROM messages WHERE is_group = ${MessageKind.DIRECT.id}
+                AND type != ${Message.TYPE_INCOMING} AND call = ? COLLATE NOCASE AND msgid = ?)
+                AND retrycnt > 0 AND ts >= ? AND type IN (${Message.TYPE_OUT_NEW},
+                ${Message.TYPE_OUT_ACKED}, ${Message.TYPE_OUT_ABORTED}, ${Message.TYPE_OUT_SENT})""",
+            arrayOf(call, msgId, (now - ReadReceipts.MAX_AGE_MS).toString()))
 
     fun createMsgId(call: String): Int =
         readableDatabase.query(Message.TABLE, arrayOf("MAX(CAST(msgid AS INTEGER))"),
@@ -669,6 +741,7 @@ class StorageDatabase(context: Context) :
                         WHEN part.type IN (${Message.TYPE_OUT_SENT}, ${Message.TYPE_OUT_ABORTED}) THEN 3
                         WHEN part.type = ${Message.TYPE_OUT_REJECTED} THEN 2
                         WHEN part.type = ${Message.TYPE_OUT_ACKED} THEN 0
+                        WHEN part.type = ${Message.TYPE_OUT_READ} THEN -1
                         ELSE 1
                     END DESC LIMIT 1
                 ) END
@@ -687,7 +760,7 @@ class StorageDatabase(context: Context) :
 
     companion object {
         private const val TAG = "APRSdroid.Storage"
-        private const val DB_VERSION = 12
+        private const val DB_VERSION = 13
         private const val GROUP_REPEAT_WINDOW_MS = 35 * 60_000L
         private const val DB_NAME = "storage.db"
         private const val TSS_COL = "DATETIME(TS/1000, 'unixepoch', 'localtime') as TSS"

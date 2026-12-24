@@ -152,7 +152,7 @@ class AprsService : Service(), PacketServiceHost {
             val adapter = AprsBackend.createUploader(this, prefs)
             poster = adapter
             if (adapter.start()) posterStarted()
-            registerAppReceiver(messageReceiver, IntentFilter(SEND_PENDING_MESSAGES))
+            registerAppReceiver(messageReceiver, IntentFilter(SEND_PENDING_MESSAGES).apply { addAction(SEND_READ_RECEIPTS) })
             receiverRegistered = true
         }
     }
@@ -756,6 +756,8 @@ class AprsService : Service(), PacketServiceHost {
         const val MESSAGE = "$PACKAGE.MESSAGE"
         internal const val MESSAGES_CHANGED = "$PACKAGE.MESSAGES_CHANGED"
         const val MESSAGETX = "$PACKAGE.MESSAGETX"
+        internal const val SEND_READ_RECEIPTS = "$PACKAGE.SEND_READ_RECEIPTS"
+        internal const val READ_RECEIPT_ROWS = "read_receipt_rows"
         private const val SEND_PENDING_MESSAGES = "$PACKAGE.SEND_PENDING_MESSAGES"
         const val API_VERSION = "api_version"
         const val CALLSIGN = "callsign"

@@ -97,4 +97,30 @@
     <string name="p_sms_repeat_route">SMS Gateway @ Prefix on Split Messages</string>
     <string name="p_sms_repeat_route_summary">When a message to SMS is split, include the @number or @alias in every part so the gateway can deliver it.</string>
     <string name="msg_sms_split_invalid">Long SMS messages need a short @number or @alias followed by a space and message text.</string>
+    <string name="p_read_receipts">Read receipts</string>
+    <string name="p_read_receipts_summary">Send and accept read receipts for direct APRS messages with compatible clients.</string>
+    <string name="msg_read_receipt">Read</string>
+    <string name="msg_parts_read">%1$d of %2$d parts read ▸</string>
+    <string name="msg_read_id_unavailable">No read-receipt message IDs are available for this contact.</string>
+    <string name="p_bulletin_duplicate_filter">Bulletin duplicate filter</string>
+    <string name="p_bulletin_duplicate_hour">1 hour</string>
+    <string name="p_bulletin_duplicate_four_hours">4 hours</string>
+    <string name="p_bulletin_duplicate_six_hours">6 hours</string>
+    <string name="p_bulletin_duplicate_off">Off</string>
+    <string-array name="p_bulletin_duplicate_filter_entries">
+        <item>@string/age_30</item>
+        <item>@string/p_bulletin_duplicate_hour</item>
+        <item>@string/age_2h</item>
+        <item>@string/p_bulletin_duplicate_four_hours</item>
+        <item>@string/p_bulletin_duplicate_six_hours</item>
+        <item>@string/p_bulletin_duplicate_off</item>
+    </string-array>
+    <string-array name="p_bulletin_duplicate_filter_values" translatable="false">
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>240</item>
+        <item>360</item>
+        <item>off</item>
+    </string-array>
 </resources>

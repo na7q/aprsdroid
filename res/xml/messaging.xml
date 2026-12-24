@@ -8,6 +8,12 @@
 		android:summary="@string/p_direct_chat_bubbles_summary"
 		android:defaultValue="false" />
 
+    <CheckBoxPreference
+        android:key="p.read_receipts"
+        android:title="@string/p_read_receipts"
+        android:summary="@string/p_read_receipts_summary"
+        android:defaultValue="false" />
+
 	<de.duenndns.EditTextPreferenceWithValue
 		android:key="p.messaging"
 		android:defaultValue="7"
@@ -62,6 +68,15 @@
 		android:summary="%s"
 		android:entries="@array/p_group_duplicate_filter_entries"
 		android:entryValues="@array/p_group_duplicate_filter_values" />
+
+    <ListPreference
+        android:key="p.bulletin_duplicate_filter"
+        android:title="@string/p_bulletin_duplicate_filter"
+        android:dialogTitle="@string/p_bulletin_duplicate_filter"
+        android:summary="%s"
+        android:defaultValue="30"
+        android:entries="@array/p_bulletin_duplicate_filter_entries"
+        android:entryValues="@array/p_bulletin_duplicate_filter_values" />
 
 	<CheckBoxPreference
 		android:key="p.msgidoff"

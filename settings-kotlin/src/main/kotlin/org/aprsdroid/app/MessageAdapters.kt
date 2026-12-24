@@ -5,14 +5,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.Cursor
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.SimpleCursorAdapter
 import android.widget.TextView
+import org.aprsdroid.app.AprsService.LinkState
 import org.aprsdroid.app.StorageDatabase.Message
 import org.aprsdroid.app.settings.R
 
@@ -110,6 +113,7 @@ class ConversationListAdapter(context: Context, private val swipeList: SwipeActi
         val delivery = view.findViewById<ImageView>(R.id.conversation_delivery)
         val deliveryType = cursor.getInt(cursor.getColumnIndexOrThrow(Message.DELIVERY_TYPE))
         val (icon, label) = when (deliveryType) {
+            Message.TYPE_OUT_READ -> R.drawable.message_delivery_read to R.string.msg_read_receipt
             Message.TYPE_OUT_ACKED -> R.drawable.message_delivery_acked to R.string.msg_acknowledged
             Message.TYPE_OUT_NEW -> R.drawable.message_delivery_waiting to R.string.msg_part_waiting_ack
             Message.TYPE_OUT_SENT, Message.TYPE_OUT_ABORTED ->
@@ -147,6 +151,37 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
     private var packetDetails: AlertDialog? = null
     private var detailsId: Long? = null
     private var threadVisible = false
+    private val submittedReceipts = mutableSetOf<Long>()
+    private val visibleBounds = Rect()
+
+    internal fun reportVisibleReceipts(list: ListView) {
+        if (!threadVisible || kind != MessageKind.DIRECT || !list.hasWindowFocus() ||
+            !prefs.getBoolean(ReadReceipts.ENABLED, false)) return
+        val links = AprsService.hubStatus
+        val primary = if (links.rf == LinkState.OFF) links.aprsIs else links.rf
+        if (!links.tracking || primary != LinkState.READY) return
+        val loaded = cursor ?: return
+        val position = loaded.position
+        val ids = mutableListOf<Long>()
+        val receiptColumn = loaded.getColumnIndexOrThrow(Message.RECEIPT_TARGET)
+        try {
+            for (index in 0 until list.childCount) {
+                val bubble = list.getChildAt(index).findViewById<View>(R.id.listmessage) ?: continue
+                if (!bubble.isShown || !bubble.getGlobalVisibleRect(visibleBounds)) continue
+                if (!loaded.moveToPosition(list.firstVisiblePosition + index)) continue
+                if (loaded.getString(receiptColumn).isNullOrEmpty()) continue
+                if (System.currentTimeMillis() - loaded.getLong(Message.COLUMN_TS) > ReadReceipts.MAX_AGE_MS) continue
+                val id = loaded.getLong(0)
+                if (submittedReceipts.add(id)) ids += id
+            }
+        } finally {
+            loaded.moveToPosition(position)
+        }
+        if (ids.isNotEmpty()) {
+            context.sendBroadcast(Intent(AprsService.SEND_READ_RECEIPTS).setPackage(context.packageName)
+                .putExtra(AprsService.READ_RECEIPT_ROWS, ids.toLongArray()))
+        }
+    }
     private var rollingGroupFilter = kind == MessageKind.GROUP && database.useRollingGroupFilter()
 
     fun setThreadVisible(visible: Boolean) {
@@ -191,6 +226,7 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
     private fun partDetails(parts: List<OutgoingMessagePart>): String =
         parts.mapIndexed { index, part ->
             val state = when (part.type) {
+                Message.TYPE_OUT_READ -> R.string.msg_read_receipt
                 Message.TYPE_OUT_ACKED -> if (part.acked) R.string.msg_acknowledged else R.string.msg_sent
                 Message.TYPE_OUT_SENT -> if (part.expectsAck) R.string.msg_part_unconfirmed else R.string.msg_sent
                 Message.TYPE_OUT_REJECTED -> R.string.msg_rejected
@@ -249,18 +285,24 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
 
         val acknowledged = type == Message.TYPE_OUT_ACKED &&
             !cursor.getString(Message.COLUMN_MSGID).isNullOrEmpty()
-        view.findViewById<View>(R.id.message_receipt).visibility =
-            if (acknowledged) View.VISIBLE else View.GONE
+        val receipt = view.findViewById<ImageView>(R.id.message_receipt)
         val status = view.findViewById<TextView>(R.id.liststatus)
         val id = cursor.getLong(0)
         val parts = (cursor as? MultipartMessageCursor)?.parts(id).orEmpty()
+        val readCount = parts.count { it.type == Message.TYPE_OUT_READ }
+        val fullyRead = if (parts.isEmpty()) type == Message.TYPE_OUT_READ else readCount == parts.size
+        receipt.visibility = if (fullyRead || (parts.isEmpty() && acknowledged)) View.VISIBLE else View.GONE
+        receipt.setImageResource(if (fullyRead) R.drawable.message_delivery_read else R.drawable.message_delivery_acked)
+        receipt.contentDescription = context.getString(if (fullyRead) R.string.msg_read_receipt else R.string.msg_acknowledged)
         if (parts.isNotEmpty()) {
-            view.findViewById<View>(R.id.message_receipt).visibility = View.GONE
             val expectsAck = parts.any { it.expectsAck }
             val completed = if (expectsAck) parts.count { it.acked } else parts.count { it.attempts > 0 }
-            status.text = context.getString(
-                if (expectsAck) R.string.msg_parts_acked else R.string.msg_parts_sent, completed, parts.size
-            )
+            status.text = if (readCount > 0) {
+                context.getString(R.string.msg_parts_read, readCount, parts.size)
+            } else {
+                context.getString(if (expectsAck) R.string.msg_parts_acked else R.string.msg_parts_sent,
+                    completed, parts.size)
+            }
             status.visibility = View.VISIBLE
             status.setOnClickListener { showPacketDetails(id) }
             return
@@ -282,6 +324,7 @@ class MessageListAdapter(private val context: Context, private val prefs: PrefsW
                     context.getString(R.string.msg_broadcast_repeating)
                 else context.getString(R.string.msg_direct_waiting_ack, attempts)
             Message.TYPE_OUT_ACKED -> if (acknowledged) "" else context.getString(R.string.msg_sent)
+            Message.TYPE_OUT_READ -> ""
             Message.TYPE_OUT_SENT -> context.getString(R.string.msg_sent)
             Message.TYPE_OUT_REJECTED -> context.getString(R.string.msg_rejected)
             Message.TYPE_OUT_ABORTED -> context.getString(R.string.msg_stopped)

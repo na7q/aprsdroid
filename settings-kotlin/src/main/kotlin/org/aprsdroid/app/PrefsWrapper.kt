@@ -15,6 +15,18 @@ internal fun SharedPreferences.groupDuplicateFilter(): String {
     return getString("p.group_duplicate_filter", null) ?: legacyDefault
 }
 
+internal fun SharedPreferences.bulletinDuplicateWindowMs(): Long {
+    val minutes = when (getString("p.bulletin_duplicate_filter", "30")) {
+        "off" -> 0
+        "60" -> 60
+        "120" -> 120
+        "240" -> 240
+        "360" -> 360
+        else -> 30
+    }
+    return minutes * 60_000L
+}
+
 @Suppress("DEPRECATION")
 class PrefsWrapper(private val context: Context) {
     @JvmField

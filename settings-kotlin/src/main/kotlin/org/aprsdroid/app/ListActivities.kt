@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -781,7 +782,14 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
         if (!composing && savedInstanceState == null) intent.getStringExtra("message")?.takeUnless { bulletinMessage }?.let { sendMessage(it) }
     }
 
+    private val visibleReceiptListener = ViewTreeObserver.OnPreDrawListener {
+        messages.reportVisibleReceipts(listView)
+        true
+    }
+
     private fun attachThread() {
+        listView.viewTreeObserver.removeOnPreDrawListener(visibleReceiptListener)
+        listView.viewTreeObserver.addOnPreDrawListener(visibleReceiptListener)
         onStartLoading()
         messages = MessageListAdapter(this, prefs, targetCall, messageKind)
         listAdapter = messages
@@ -927,7 +935,10 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
     }
 
     override fun onDestroy() {
-        if (!composing) messages.onDestroy()
+        if (!composing) {
+            listView.viewTreeObserver.removeOnPreDrawListener(visibleReceiptListener)
+            messages.onDestroy()
+        }
         super.onDestroy()
     }
 
@@ -1062,8 +1073,11 @@ open class MessageActivity : StationHelper(R.string.app_messages), TextWatcher {
             }
             normalized.takeIf { it.isNotEmpty() }
         } else null
-        database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false),
-            messageKind, broadcastRepeat, pathOverride)
+        if (!database.queueOutgoingMessage(destination, parts, !prefs.getBoolean("p.msgidoff", false),
+                messageKind, broadcastRepeat, pathOverride)) {
+            input.error = getString(R.string.msg_read_id_unavailable)
+            return
+        }
         loadRepeatChoice()
         if (groupMessage && composing) {
             MessageGroups.save(prefs, MessageGroups.followed(prefs) + destination)

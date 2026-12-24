@@ -30,8 +30,12 @@ class MessageReplyReceiver : BroadcastReceiver() {
             Toast.makeText(context, R.string.msg_sms_split_invalid, Toast.LENGTH_LONG).show()
             return
         }
-        StorageDatabase.open(context).queueOutgoingMessage(call, parts,
-            !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT, BroadcastRepeat.defaultFor(MessageKind.DIRECT, prefs))
+        if (!StorageDatabase.open(context).queueOutgoingMessage(call, parts,
+                !prefs.getBoolean("p.msgidoff", false), MessageKind.DIRECT,
+                BroadcastRepeat.defaultFor(MessageKind.DIRECT, prefs))) {
+            Toast.makeText(context, R.string.msg_read_id_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
         OutgoingMessages.announce(context, prefs, call, text)
         ServiceNotifier.acknowledgeInlineReply(context, call, text)
     }
