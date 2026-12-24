@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Follows the layout of graywolf's APRS OTA page. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ota_root"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@android:color/black"
     android:paddingStart="12dp" android:paddingEnd="12dp"
     android:focusableInTouchMode="true">
 
     <LinearLayout
+        android:id="@+id/ota_header"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal">
         <TextView

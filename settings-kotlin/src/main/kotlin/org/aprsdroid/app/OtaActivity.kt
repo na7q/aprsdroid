@@ -22,6 +22,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -43,6 +45,7 @@ class OtaActivity : Activity(), LoadingIndicator {
     private lateinit var status: TextView
     private lateinit var content: LinearLayout
     private lateinit var command: EditText
+    private var keyboardOpen = false
     private var tab = Tab.LIVE
     private var sender: AprsService.OtaSender? = null
     private var bound = false
@@ -78,6 +81,14 @@ class OtaActivity : Activity(), LoadingIndicator {
         status = findViewById(R.id.ota_status)
         content = findViewById(R.id.ota_content)
         command = findViewById(R.id.ota_command_input)
+        val root = findViewById<View>(R.id.ota_root)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val open = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (open != keyboardOpen) {
+                keyboardOpen = open
+                root.post { render() }
+            }
+        }
         findViewById<View>(R.id.ota_cq).isSelected = true
         findViewById<View>(R.id.ota_host).isSelected = true
         findViewById<View>(R.id.ota_banner_beacon).isSelected = true
@@ -238,16 +249,19 @@ class OtaActivity : Activity(), LoadingIndicator {
             lines.add(getString(R.string.ota_status_hosting, prefs.getCallSsid(), time(session.hostUntil)))
         }
         status.text = lines.joinToString("\n")
-        visible(R.id.ota_status, lines.isNotEmpty())
+        // With the keyboard up, the console needs the room more than the header and buttons do.
+        val compact = keyboardOpen && tab == Tab.CONSOLE
+        visible(R.id.ota_header, !compact)
+        visible(R.id.ota_status, lines.isNotEmpty() && !compact)
 
         visible(R.id.ota_banner, session.awaitingBeacon.isNotEmpty())
         if (session.awaitingBeacon.isNotEmpty()) {
             findViewById<TextView>(R.id.ota_banner_text).text =
                 getString(R.string.ota_status_beacon, session.awaitingBeacon)
         }
-        visible(R.id.ota_idle_actions, !session.hosting)
-        visible(R.id.ota_hosting_actions, session.hosting)
-        visible(R.id.ota_quick, tab == Tab.CONSOLE)
+        visible(R.id.ota_idle_actions, !session.hosting && !compact)
+        visible(R.id.ota_hosting_actions, session.hosting && !compact)
+        visible(R.id.ota_quick, tab == Tab.CONSOLE && !compact)
         visible(R.id.ota_compose, tab == Tab.CONSOLE)
 
         val ops = controller.ops.values.filter { it.expiresAt == null || it.expiresAt > now }
@@ -259,7 +273,7 @@ class OtaActivity : Activity(), LoadingIndicator {
         }
 
         content.removeAllViews()
-        if (session.hosting && session.chasers.isNotEmpty()) renderChasers()
+        if (session.hosting && session.chasers.isNotEmpty() && !compact) renderChasers()
         when (tab) {
             Tab.LIVE -> renderLive(now, ops)
             Tab.CONSOLE -> renderConsole()
