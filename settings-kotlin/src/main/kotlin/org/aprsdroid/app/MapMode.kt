@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.view.MenuItem
 import org.aprsdroid.app.settings.R
 
@@ -48,6 +49,26 @@ object MapModes {
 
     @JvmStatic
     fun modes(): List<MapMode> = listOf(google, satellite, openStreetMap, mapLibre)
+
+    private const val GMAPS_KEY_META = "com.google.android.geo.API_KEY"
+
+    // Override the manifest's Google Maps API key with the user's own
+    // ("gmaps_api_key" preference). The Maps SDK reads the key when it first
+    // initializes, so this must run before any map view is created; changing
+    // the key later needs an app restart.
+    @JvmStatic
+    fun applyGoogleMapsKey(context: Context) {
+        try {
+            val key = PrefsWrapper(context).getString("gmaps_api_key", "")?.trim().orEmpty()
+            if (key.isEmpty()) return
+            context.packageManager
+                .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+                .metaData?.putString(GMAPS_KEY_META, key)
+            context.applicationInfo.metaData?.putString(GMAPS_KEY_META, key)
+        } catch (error: Exception) {
+            Log.w("MapModes", "Cannot apply the Google Maps API key", error)
+        }
+    }
 
     @JvmStatic
     fun defaultMapMode(context: Context, prefs: PrefsWrapper): MapMode {

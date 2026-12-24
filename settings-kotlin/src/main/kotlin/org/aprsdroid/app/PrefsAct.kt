@@ -35,6 +35,12 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
             pickFile(R.string.p_mbtiles_file_picker_title, PICK_MAP, true)
             true
         }
+        // The Maps SDK only reads the key at first initialization, so ask for a restart.
+        findPreference("gmaps_api_key").setOnPreferenceChangeListener { _, value ->
+            updateMapsKeySummary(value as? String)
+            Toast.makeText(this, R.string.p_gmaps_key_restart, Toast.LENGTH_LONG).show()
+            true
+        }
     }
 
     override fun onRequestPermissionsResult(action: Int, permissions: Array<String>, results: IntArray) {
@@ -45,12 +51,25 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
 
     override fun onResume() {
         super.onResume()
+        updateMapsKeySummary(prefs.getString("gmaps_api_key", ""))
         val path = prefs.getString("tilepath", null)
         if (!path.isNullOrEmpty()) findPreference("tilepath").summary = path
         findPreference("p_connsetup").summary = prefs.getBackendName()
         findPreference("p_location").summary = prefs.getLocationSourceName()
         findPreference("p_symbol").summary = getString(R.string.p_symbol_summary) +
             ": " + prefs.getString("symbol", "/$")
+    }
+
+    // Show only the ends of the key rather than the whole secret.
+    private fun updateMapsKeySummary(key: String?) {
+        val value = key?.trim().orEmpty()
+        val preference = findPreference("gmaps_api_key")
+        if (value.isEmpty()) {
+            preference.setSummary(R.string.p_gmaps_key_summary)
+        } else {
+            val masked = if (value.length > 8) value.take(4) + "..." + value.takeLast(4) else "****"
+            preference.summary = getString(R.string.p_gmaps_key_set, masked)
+        }
     }
 
     private fun pickFile(title: Int, request: Int, openable: Boolean) {
@@ -156,6 +175,7 @@ class PrefsAct : XmlPreferenceActivity(R.xml.preferences) {
             val file = File(folder, filename)
             val data = prefs.prefs.all.toMutableMap()
             data.remove("map_zoom")
+            data.remove("gmaps_api_key") // keep the key out of shared profiles
             file.printWriter().use { it.println(JSONObject(data).toString(2)) }
             ExportFiles.share(this, file, filename)
         } catch (error: Exception) {
