@@ -78,4 +78,33 @@
     <string name="ota_error_rf">%s must be sent over radio, not APRS-IS</string>
     <string name="ota_error_wait">OTA rate limit for %1$s: wait %2$d seconds</string>
     <string name="ota_error_beacon">No beacon sent: tracking must be running and have a recent position</string>
+    <string name="ota_console_empty">Nothing sent or received yet</string>
+    <string name="ota_command_field">Send a command: PLAN, BLAST, HELP…</string>
+
+    <style name="OtaAction" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:background">@drawable/message_filter_background</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#D3E4F8</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="OtaTab">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/section_tab_background</item>
+        <item name="android:textColor">#D3E4F8</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
 </resources>
