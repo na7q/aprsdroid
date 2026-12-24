@@ -81,8 +81,8 @@
     <string name="ota_beacon_sent">Position report sent for OTA</string>
     <string name="ota_export">Export ADIF</string>
     <string name="ota_waiting">Waiting to upload: %s</string>
-    <string name="ota_hosted">hosted</string>
-    <string name="ota_chased">chased</string>
+    <string name="ota_hosted">Hosted</string>
+    <string name="ota_chased">Chased</string>
     <string name="ota_uploading">Uploading to %s</string>
     <string name="ota_upload_setup">Add your %s login in APRS OTA settings first</string>
     <string name="ota_upload_busy">An upload is already running</string>
