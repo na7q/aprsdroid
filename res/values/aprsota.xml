@@ -94,7 +94,7 @@
     <string name="ota_error_wait">OTA rate limit for %1$s: wait %2$d seconds</string>
     <string name="ota_error_beacon">No beacon sent: tracking must be running and have a recent position</string>
     <string name="ota_console_empty">Nothing sent or received yet</string>
-    <string name="ota_command_field">Send a command: PLAN, BLAST, HELP…</string>
+    <string name="ota_command_field">Command, e.g. HELP</string>
 
     <string name="ota_sent">Sent: %s</string>
     <string name="ota_waiting_ack">Waiting for OTA to acknowledge %s…</string>

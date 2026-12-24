@@ -5,7 +5,8 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@android:color/black"
     android:paddingStart="12dp" android:paddingEnd="12dp"
-    android:focusableInTouchMode="true">
+    android:focusableInTouchMode="true"
+    android:defaultFocusHighlightEnabled="false">
 
     <LinearLayout
         android:id="@+id/ota_header"
