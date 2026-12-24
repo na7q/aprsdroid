@@ -13,6 +13,8 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
     interface Sender {
         fun canSendBroadcast(): Boolean
         fun send(message: MessagePacket, digiPathOverride: String? = null)
+        fun otaAcknowledged(id: String)
+        fun otaPrompted()
     }
 
     private val prefs = host.prefs
@@ -83,6 +85,14 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
             }
             return
         }
+        if (OtaProtocol.isBot(source)) {
+            if (message.isAck || message.isRej) {
+                sender.otaAcknowledged(id.orEmpty())
+            } else {
+                handleBot(source, message.messageBody, id)
+                return
+            }
+        }
         if (message.isAck || message.isRej) {
             val originalId = if (message.isAck) ReadReceipts.originalId(id) else null
             val delivered = database.updateMessageAcked(source, id,
@@ -111,6 +121,19 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
         if (usedMyCall in usedDigi.split(',') || usedMyCall in packet.digiString.split(',')) return
         sender.send(MessagePacket(source, "ack", id))
         lastAckTimestamps[key] = System.currentTimeMillis()
+    }
+
+    private fun handleBot(source: String, text: String, id: String?) {
+        val controller = OtaController.get(host.service)
+        val event = controller.received(text)
+        when (event) {
+            OtaProtocol.Event.BEACON, OtaProtocol.Event.CHASER, OtaProtocol.Event.QSL,
+            OtaProtocol.Event.ON_AIR, OtaProtocol.Event.OFF_AIR ->
+                ServiceNotifier.notifyOta(host.service, prefs.prefs, text)
+            else -> Unit
+        }
+        if (!id.isNullOrEmpty()) sender.send(MessagePacket(source, "ack", id))
+        if (event == OtaProtocol.Event.BEACON) sender.otaPrompted()
     }
 
     private fun sendReadReceipt() {

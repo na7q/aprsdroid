@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ota_title">APRS OTA</string>
+    <string name="ota_settings">APRS OTA settings</string>
+    <string name="ota_settings_summary">On The Air messages, beacon and logbook uploads</string>
+    <string name="ota_auto_beacon">Send the confirming beacon</string>
+    <string name="ota_auto_beacon_summary">Send your position when the OTA bot asks for it</string>
+    <string name="ota_chase_message">Default chase message</string>
+    <string name="ota_qsl_message">Default QSL message</string>
+    <string name="ota_message_summary">When set, the button sends at once</string>
+    <string name="ota_logbooks">Logbook uploads</string>
+    <string name="ota_band">ADIF band</string>
+    <string name="ota_band_summary">Band written to exported and uploaded contacts</string>
+    <string name="ota_qrz_key">QRZ Logbook API key</string>
+    <string name="ota_qrz_key_summary">From your QRZ logbook settings</string>
+    <string name="ota_test_qrz">Test QRZ key</string>
+    <string name="ota_eqsl_user">eQSL user name</string>
+    <string name="ota_eqsl_password">eQSL password</string>
+    <string name="ota_test_eqsl">Test eQSL login</string>
+    <string-array name="ota_bands">
+        <item>160m</item>
+        <item>80m</item>
+        <item>60m</item>
+        <item>40m</item>
+        <item>30m</item>
+        <item>20m</item>
+        <item>17m</item>
+        <item>15m</item>
+        <item>12m</item>
+        <item>10m</item>
+        <item>6m</item>
+        <item>4m</item>
+        <item>2m</item>
+        <item>1.25m</item>
+        <item>70cm</item>
+        <item>33cm</item>
+        <item>23cm</item>
+        <item>13cm</item>
+    </string-array>
+
+    <string name="ota_host">Host an op</string>
+    <string name="ota_done">End your op</string>
+    <string name="ota_chase">Chase</string>
+    <string name="ota_qsl">Send QSL</string>
+    <string name="ota_beacon">Beacon</string>
+    <string name="ota_command">Command</string>
+    <string name="ota_command_hint">For example PLAN, BLAST or HELP</string>
+    <string name="ota_send">Send</string>
+    <string name="ota_tab_live">Live</string>
+    <string name="ota_tab_console">Console</string>
+    <string name="ota_tab_log">Log</string>
+    <string name="ota_chasers">Waiting for your QSL</string>
+    <string name="ota_on_air">On the air</string>
+    <string name="ota_no_ops">Nothing heard yet. Press CQ! to ask the bot.</string>
+    <string name="ota_minutes_left">%d min left</string>
+    <string name="ota_worked">worked</string>
+    <string name="ota_status_idle">Not hosting or chasing</string>
+    <string name="ota_status_hosting">Hosting until %s</string>
+    <string name="ota_status_chasing">Chasing %s</string>
+    <string name="ota_status_beacon">The bot is waiting for your position report (%s)</string>
+    <string name="ota_beacon_sent">Position report sent for OTA</string>
+    <string name="ota_export">Export ADIF</string>
+    <string name="ota_log_summary">%d contacts</string>
+    <string name="ota_waiting">Waiting to upload: %s</string>
+    <string name="ota_hosted">hosted</string>
+    <string name="ota_chased">chased</string>
+    <string name="ota_uploading">Uploading to %s</string>
+    <string name="ota_upload_setup">Add your %s login in APRS OTA settings first</string>
+    <string name="ota_upload_busy">An upload is already running</string>
+    <string name="ota_upload_result">%1$s: %2$d sent, %3$d already there, %4$d rejected, %5$d still to send</string>
+    <string name="ota_error_text">Use 1 to 67 plain characters, without { | ~</string>
+    <string name="ota_error_call">Set your callsign first</string>
+    <string name="ota_error_tracking">Start tracking first, and wait for the connection</string>
+    <string name="ota_error_rf">%s must be sent over radio, not APRS-IS</string>
+    <string name="ota_error_wait">OTA rate limit for %1$s: wait %2$d seconds</string>
+    <string name="ota_error_beacon">No beacon sent: tracking must be running and have a recent position</string>
+</resources>

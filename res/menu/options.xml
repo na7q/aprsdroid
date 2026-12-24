@@ -23,6 +23,8 @@
 		android:title="@string/clearallmessages"
 		android:alphabeticShortcut="d"
 		android:icon="@android:drawable/ic_menu_delete" />		
+	<item android:id="@+id/aprsota"
+		android:title="@string/ota_title" />
 	<item android:id="@+id/preferences"
 		android:title="@string/preferences"
 		android:alphabeticShortcut="p"

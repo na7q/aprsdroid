@@ -26,6 +26,7 @@ object ServiceNotifier {
     private const val STATUS_CHANNEL = "status"
     private const val MESSAGE_CHANNEL = "msg"
     private const val MESSAGE_NOTIFICATION = 2
+    private const val OTA_NOTIFICATION = 3
     internal const val CHAT_BUBBLES = "p.direct_chat_bubbles"
     internal const val INLINE_REPLY = "org.aprsdroid.app.INLINE_REPLY"
     internal const val REPLY_TEXT = "reply_text"
@@ -192,6 +193,21 @@ object ServiceNotifier {
         val notification = messageNotification(context, prefs, call, message, kind)
         applyPreferences(notification, context, prefs, true, "")
         notifications(context).notify(messageTag(call, kind), MESSAGE_NOTIFICATION, notification)
+    }
+
+    fun notifyOta(context: Service, prefs: SharedPreferences, text: String) {
+        val launch = Intent(context, OtaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val notification = builder(context, MESSAGE_CHANNEL)
+            .setContentTitle(context.getString(R.string.ota_title))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(context, OTA_NOTIFICATION, launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setSmallIcon(R.drawable.icon)
+            .setAutoCancel(true)
+            .build()
+        applyPreferences(notification, context, prefs, true, "")
+        notifications(context).notify(OTA_NOTIFICATION, notification)
     }
 
     @JvmStatic

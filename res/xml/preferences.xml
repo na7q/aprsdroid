@@ -203,6 +203,18 @@
 
     <!-- sub-screen "display and notifications" -->
     <PreferenceCategory
+	android:title="@string/ota_title">
+        <PreferenceScreen
+		android:key="p_aprsota"
+		android:title="@string/ota_settings"
+		android:summary="@string/ota_settings_summary">
+            <intent android:action="android.intent.action.MAIN"
+                    android:targetPackage="org.aprsdroid.app"
+                    android:targetClass="org.aprsdroid.app.OtaPrefs" />
+        </PreferenceScreen>
+    </PreferenceCategory>
+
+    <PreferenceCategory
 	android:title="@string/p__display">
     <CheckBoxPreference
 	    android:key="keepscreen"
