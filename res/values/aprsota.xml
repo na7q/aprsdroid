@@ -8,6 +8,10 @@
     <string name="ota_chase_message">Default chase message</string>
     <string name="ota_qsl_message">Default QSL message</string>
     <string name="ota_message_summary">When set, the button sends at once</string>
+    <string name="ota_api">aprsota.org API (optional)</string>
+    <string name="ota_api_token">API token</string>
+    <string name="ota_api_token_summary">Keeps the live list current over the internet. Tokens come from aprsota.org by email.</string>
+    <string name="ota_api_refused">aprsota.org refused the API token</string>
     <string name="ota_logbooks">Logbook uploads</string>
     <string name="ota_band">ADIF band</string>
     <string name="ota_band_summary">Band written to exported and uploaded contacts</string>
@@ -55,7 +59,7 @@
     <string name="ota_minutes_left">%d min left</string>
     <string name="ota_worked">worked</string>
     <string name="ota_status_idle">Not hosting or chasing</string>
-    <string name="ota_status_hosting">Hosting until %s</string>
+    <string name="ota_status_hosting">Hosting until %s. Beacon at least every 15 minutes.</string>
     <string name="ota_status_chasing">Chasing %s</string>
     <string name="ota_status_beacon">The bot is waiting for your position report (%s)</string>
     <string name="ota_beacon_sent">Position report sent for OTA</string>

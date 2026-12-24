@@ -74,9 +74,18 @@ internal class OtaController private constructor(private val context: Context) {
                 chaserGrids[OtaProtocol.baseCall(relay.call)] = relay.grid
             }
         }
+        OtaProtocol.refusedQsl(text)?.let { store.removeHosted(it, now - 10 * 60_000L) }
         OtaProtocol.award(text)?.let { store.addAward(it, now) }
         changed()
         return event
+    }
+
+    /** The live list from the API, which replaces what was heard over APRS. */
+    fun replaceOps(list: List<OtaProtocol.Op>) {
+        ops.clear()
+        list.forEach { ops[it.station] = it }
+        opsHeardAt = System.currentTimeMillis()
+        changed()
     }
 
     private fun readOps(text: String, now: Long) {

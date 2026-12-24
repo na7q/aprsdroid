@@ -51,6 +51,13 @@ object OtaProtocol {
             'a' + (lon % 2 * 12).toInt(), 'a' + (lat % 1 * 24).toInt()).concatToString()
     }
 
+    /** The call whose QSL the bot refused, if [text] says so. */
+    fun refusedQsl(text: String): String? =
+        Regex("^(?:no chase from (\\S+) to confirm|your qsl for (\\S+) must be sent via rf)",
+            RegexOption.IGNORE_CASE).find(text.trim())?.let { match ->
+            match.groupValues.drop(1).first { it.isNotEmpty() }.uppercase(Locale.US)
+        }
+
     fun award(text: String): String? = award.find(text.trim())?.groupValues?.get(1)?.trim()
 
     /** The chaser and message of an outgoing "QSL call text" or "@call QSL text". */
@@ -214,7 +221,8 @@ object OtaProtocol {
                 awaitingBeacon = ""
                 return Event.CHASING
             }
-            if (low.startsWith("no beacon") || low.startsWith("beacons arrived") || low.startsWith("beacons had")) {
+            if (low.startsWith("no beacon") || low.startsWith("beacons arrived") || low.startsWith("beacons had") ||
+                low.startsWith("no position report")) {
                 awaitingBeacon = ""
                 return Event.NONE
             }

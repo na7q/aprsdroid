@@ -62,6 +62,7 @@ class OtaActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             render()
+            refreshOps()
             handler.postDelayed(this, 30_000L)
         }
     }
@@ -134,6 +135,11 @@ class OtaActivity : Activity() {
             true
         }
         else -> super.onOptionsItemSelected(item)
+    }
+
+    // The API allows one poll a minute; refresh() enforces that.
+    private fun refreshOps() {
+        if (tab == Tab.LIVE) OtaApi.refresh(this) { error -> if (error != null) toast(error) }
     }
 
     private fun show(next: Tab) {

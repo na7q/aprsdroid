@@ -21,6 +21,15 @@
             android:singleLine="true" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/ota_api">
+        <EditTextPreference
+            android:key="ota_api_token"
+            android:title="@string/ota_api_token"
+            android:summary="@string/ota_api_token_summary"
+            android:dialogTitle="@string/ota_api_token"
+            android:inputType="textPassword" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/ota_logbooks">
         <de.duenndns.ListPreferenceWithValue
             android:key="ota_band"

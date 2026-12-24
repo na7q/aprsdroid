@@ -50,6 +50,17 @@ public class OtaTest {
         assertFalse(session.getHosting());
     }
 
+    @Test public void botRefusals() {
+        assertEquals("K1ABC", protocol.refusedQsl("No chase from K1ABC to confirm"));
+        assertEquals("K1ABC-7", protocol.refusedQsl("Your QSL for k1abc-7 must be sent via RF."));
+        assertNull(protocol.refusedQsl("73"));
+        OtaProtocol.Session session = new OtaProtocol.Session();
+        session.follow("Send a position report within 5 mins to chase W7XYZ", NOW, "N7AA");
+        assertEquals("CHASE", session.getAwaitingBeacon());
+        session.follow("No position report from your client. See aprsota.org/beacon", NOW, "N7AA");
+        assertEquals("", session.getAwaitingBeacon());
+    }
+
     @Test public void rateLimit() {
         OtaProtocol.RateLimiter limiter = new OtaProtocol.RateLimiter();
         limiter.note("CQ", NOW);

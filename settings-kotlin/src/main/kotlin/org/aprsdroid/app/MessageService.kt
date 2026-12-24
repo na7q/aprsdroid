@@ -130,7 +130,9 @@ class MessageService(private val host: PacketServiceHost, private val sender: Se
             OtaProtocol.Event.BEACON, OtaProtocol.Event.CHASER, OtaProtocol.Event.QSL,
             OtaProtocol.Event.ON_AIR, OtaProtocol.Event.OFF_AIR ->
                 ServiceNotifier.notifyOta(host.service, prefs.prefs, text)
-            else -> Unit
+            else -> if (text.startsWith("BLAST ", ignoreCase = true)) {
+                ServiceNotifier.notifyOta(host.service, prefs.prefs, text)
+            }
         }
         if (!id.isNullOrEmpty()) sender.send(MessagePacket(source, "ack", id))
         if (event == OtaProtocol.Event.BEACON) sender.otaPrompted()

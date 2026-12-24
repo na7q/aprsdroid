@@ -71,6 +71,13 @@ internal class OtaStore private constructor(context: Context) :
         it.hosted && it.workedAt >= since && OtaProtocol.baseCall(it.station) == OtaProtocol.baseCall(station)
     }
 
+    /** The bot refused a QSL, so the contact logged when it was sent did not happen. */
+    fun removeHosted(station: String, since: Long) {
+        qsos().filter {
+            it.hosted && it.workedAt >= since && OtaProtocol.baseCall(it.station) == OtaProtocol.baseCall(station)
+        }.forEach { writableDatabase.delete("qsos", "_id = ?", arrayOf(it.id.toString())) }
+    }
+
     fun addAward(name: String, now: Long) {
         writableDatabase.insertWithOnConflict("awards", null, ContentValues().apply {
             put("name", name)
@@ -140,6 +147,7 @@ internal class OtaStore private constructor(context: Context) :
         const val CHASE_MESSAGE = "ota_chase_message"
         const val QSL_MESSAGE = "ota_qsl_message"
         const val BAND = "ota_band"
+        const val API_TOKEN = "ota_api_token"
         const val QRZ_KEY = "ota_qrz_key"
         const val EQSL_USER = "ota_eqsl_user"
         const val EQSL_PASSWORD = "ota_eqsl_password"
