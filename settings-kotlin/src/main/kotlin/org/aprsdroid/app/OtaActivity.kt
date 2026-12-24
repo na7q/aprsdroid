@@ -236,7 +236,7 @@ class OtaActivity : Activity() {
 
     private fun row(label: String, action: String, onClick: () -> Unit) = LinearLayout(this).apply {
         addView(text(label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(button(action, onClick))
+        addView(button(action, onClick), LinearLayout.LayoutParams(dp(80), WRAP_CONTENT))
     }
 
     private fun renderLive(now: Long) {
