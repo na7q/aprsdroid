@@ -97,7 +97,6 @@
     <string name="ota_command_field">Send a command: PLAN, BLAST, HELP…</string>
 
     <string name="ota_sent">Sent: %s</string>
-    <string name="ota_beacon_sent">Position beacon sent</string>
     <string name="ota_waiting_ack">Waiting for OTA to acknowledge %s…</string>
     <string name="ota_no_ack">No acknowledgement from OTA for %s</string>
     <string name="ota_templates">Templates</string>

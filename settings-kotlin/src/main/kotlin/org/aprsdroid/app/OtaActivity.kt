@@ -218,7 +218,8 @@ class OtaActivity : Activity(), LoadingIndicator {
         val service = sender
         val error = if (service == null || !AprsService.running) getString(R.string.ota_error_tracking)
             else service.beacon()
-        toast(error ?: getString(R.string.ota_beacon_sent))
+        // Success is logged by the service, which announce() shows.
+        if (error != null) toast(error)
     }
 
     /** Asks for the free text of a command, starting from [initial]. */
