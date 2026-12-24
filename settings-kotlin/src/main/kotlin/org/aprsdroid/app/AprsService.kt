@@ -113,7 +113,10 @@ class AprsService : Service(), PacketServiceHost {
             IGATE_STOP -> { stopIgate(); return }
             SERVICE_SEND_PACKET -> {
                 val data = intent.getStringExtra("data")
-                if (running && data != null) sendPacket(Parser.parseBody(prefs.getCallSsid(), version, null, data))
+                if (running && data != null) {
+                    val path = Digipeater.parseList(prefs.getString("digi_path", "WIDE1-1"), true)
+                    sendPacket(Parser.parseBody(prefs.getCallSsid(), version, path, data))
+                }
                 return
             }
             SERVICE_FREQUENCY -> {
