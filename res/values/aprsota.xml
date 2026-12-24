@@ -102,6 +102,7 @@
     <string name="ota_templates">Templates</string>
     <string name="ota_save_template">Save as template</string>
     <string name="ota_template_saved">Template saved</string>
+    <string name="ota_template_default">Template saved. While it is the only one, the button sends it at once; hold the button to change it.</string>
     <string name="ota_template_delete">Delete template</string>
     <string name="ota_template_needs_text">Type a message first</string>
     <string name="ota_templates_empty">No templates yet. Type a message and save it to reuse it.</string>

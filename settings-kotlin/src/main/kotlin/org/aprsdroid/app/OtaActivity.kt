@@ -102,16 +102,16 @@ class OtaActivity : Activity(), LoadingIndicator {
         action(R.id.ota_ping) { send("PING") }
         action(R.id.ota_chasers) { send("CHASERS!") }
         action(R.id.ota_stay) { send("STAY") }
-        action(R.id.ota_host) { ask(R.string.ota_host, "", "HOST ") }
-        action(R.id.ota_done_op) { ask(R.string.ota_done, "", "DONE ") }
-        action(R.id.ota_blast) { ask(R.string.ota_command, "", "BLAST ") }
+        message(R.id.ota_host, R.string.ota_host, "HOST ")
+        message(R.id.ota_done_op, R.string.ota_done, "DONE ")
+        message(R.id.ota_blast, R.string.ota_command, "BLAST ")
         listOf(R.id.ota_send_beacon, R.id.ota_hosting_beacon, R.id.ota_banner_beacon)
             .forEach { action(it) { beacon() } }
         action(R.id.ota_quick_ping) { send("PING") }
         action(R.id.ota_quick_cq) { send("CQ!") }
         action(R.id.ota_quick_time) { send("TIME!") }
-        action(R.id.ota_quick_plan) { ask(R.string.ota_command, "", "PLAN ") }
-        action(R.id.ota_quick_blast) { ask(R.string.ota_command, "", "BLAST ") }
+        message(R.id.ota_quick_plan, R.string.ota_command, "PLAN ")
+        message(R.id.ota_quick_blast, R.string.ota_command, "BLAST ")
         action(R.id.ota_command_send) { sendTyped() }
         action(R.id.ota_command_templates) { ask(R.string.ota_templates, command.text.toString(), "") }
         command.setOnEditorActionListener { _, id, _ ->
@@ -140,6 +140,15 @@ class OtaActivity : Activity(), LoadingIndicator {
     }
 
     private fun action(id: Int, run: () -> Unit) = findViewById<View>(id).setOnClickListener { run() }
+
+    /** A button for a command with a message; holding it always opens the dialog. */
+    private fun message(id: Int, title: Int, prefix: String) {
+        action(id) { prompt(title, prefix) }
+        findViewById<View>(id).setOnLongClickListener {
+            ask(title, "", prefix)
+            true
+        }
+    }
 
     override fun onStartLoading() = Unit
     override fun onStopLoading() = Unit
@@ -239,6 +248,13 @@ class OtaActivity : Activity(), LoadingIndicator {
             .show()
     }
 
+    /** A lone template is the default: it is sent without asking. */
+    private fun prompt(title: Int, prefix: String, initial: String = "", choose: Boolean = false) {
+        val only = OtaTemplates.list(templates(prefix.substringBefore(' '))).singleOrNull()
+        if (!choose && only != null && OtaProtocol.isValidText(prefix + only)) send(prefix + only)
+        else ask(title, initial, prefix)
+    }
+
     private fun templates(kind: String) =
         controller.store.settings.getString(OtaStore.TEMPLATES + kind, "").orEmpty()
 
@@ -300,7 +316,9 @@ class OtaActivity : Activity(), LoadingIndicator {
                 else {
                     store(OtaTemplates.add(templates(kind), text))
                     fill()
-                    toast(getString(R.string.ota_template_saved))
+                    // The console's template list has no button that sends on its own.
+                    val lone = kind != "COMMAND" && OtaTemplates.list(templates(kind)).size == 1
+                    toast(getString(if (lone) R.string.ota_template_default else R.string.ota_template_saved))
                 }
             }
         }
@@ -314,15 +332,15 @@ class OtaActivity : Activity(), LoadingIndicator {
     }
 
     /**
-     * A saved default message sends at once, unless there are templates to choose from
-     * or the button was held ([choose]).
+     * A lone template, or else a saved default message, sends at once; with several
+     * templates, or when the button was held ([choose]), ask.
      */
     private fun contact(verb: String, title: Int, station: String, key: String, choose: Boolean = false) {
         val saved = controller.store.settings.getString(key, "").orEmpty().trim()
         val prefix = "$verb $station "
         if (!choose && saved.isNotEmpty() && OtaProtocol.isValidText(prefix + saved) &&
             OtaTemplates.list(templates(verb)).isEmpty()) send(prefix + saved)
-        else ask(title, saved, prefix)
+        else prompt(title, prefix, saved, choose)
     }
 
     private fun time(value: Long) = DateFormat.getTimeFormat(this).format(Date(value))
