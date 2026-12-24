@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Follows the layout of graywolf's APRS OTA page. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ota_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@android:color/black"
+    android:paddingStart="12dp" android:paddingEnd="12dp"
+    android:focusableInTouchMode="true"
+    android:defaultFocusHighlightEnabled="false">
+
+    <LinearLayout
+        android:id="@+id/ota_header"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="4dp" android:text="@string/ota_title"
+            android:textColor="#E7EFFA" android:textSize="22sp" />
+        <TextView
+            android:id="@+id/ota_badge"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:paddingTop="3dp" android:paddingBottom="3dp"
+            android:background="@drawable/hub_frequency_background"
+            android:fontFamily="sans-serif-medium" android:textColor="#BBD7FF" android:textSize="12sp"
+            android:accessibilityLiveRegion="polite" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <TextView
+            android:id="@+id/ota_handbook"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:text="@string/ota_handbook" android:textColor="#9BBEED" android:textSize="14sp"
+            android:clickable="true" android:focusable="true"
+            android:background="?android:attr/selectableItemBackground" />
+        <ImageButton
+            android:id="@+id/ota_open_settings"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/section_settings" android:tint="#B8CEF0"
+            android:scaleType="center" android:contentDescription="@string/ota_settings" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/ota_status"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:paddingStart="4dp" android:paddingEnd="4dp"
+        android:textColor="#AAB6C6" android:textSize="13sp" />
+
+    <LinearLayout
+        android:id="@+id/ota_banner"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:padding="12dp"
+        android:background="@drawable/section_feed_background" android:orientation="vertical">
+        <TextView
+            android:id="@+id/ota_banner_text"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#FFD79A" android:textSize="14sp" />
+        <Button android:id="@+id/ota_banner_beacon" style="@style/OtaAction"
+            android:layout_width="match_parent" android:layout_weight="0"
+            android:layout_marginTop="8dp" android:layout_marginEnd="0dp"
+            android:text="@string/ota_confirm_beacon" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ota_idle_actions"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/ota_host" style="@style/OtaAction" android:layout_weight="1.5"
+            android:text="@string/ota_host_button" />
+        <Button android:id="@+id/ota_send_beacon" style="@style/OtaAction" android:text="@string/ota_beacon" />
+        <Button android:id="@+id/ota_ping" style="@style/OtaAction" android:text="Ping" />
+        <Button android:id="@+id/ota_cq" style="@style/OtaAction" android:text="CQ!"
+            android:layout_marginEnd="0dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/ota_hosting_actions"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/ota_stay" style="@style/OtaAction" android:text="+30m" />
+        <Button android:id="@+id/ota_chasers" style="@style/OtaAction" android:text="Chasers" />
+        <Button android:id="@+id/ota_hosting_beacon" style="@style/OtaAction" android:text="@string/ota_beacon" />
+        <Button android:id="@+id/ota_blast" style="@style/OtaAction" android:text="Blast" />
+        <Button android:id="@+id/ota_done_op" style="@style/OtaAction" android:text="@string/ota_end_op"
+            android:textColor="#FFB7AF" android:layout_marginEnd="0dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp" android:padding="4dp"
+        android:background="@drawable/section_feed_background" android:orientation="horizontal">
+        <TextView android:id="@+id/ota_live" style="@style/OtaTab" />
+        <TextView android:id="@+id/ota_console" style="@style/OtaTab" android:text="@string/ota_tab_console" />
+        <TextView android:id="@+id/ota_log" style="@style/OtaTab" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ota_quick"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:orientation="horizontal">
+        <Button android:id="@+id/ota_quick_ping" style="@style/OtaAction" android:text="PING" />
+        <Button android:id="@+id/ota_quick_cq" style="@style/OtaAction" android:text="CQ!" />
+        <Button android:id="@+id/ota_quick_time" style="@style/OtaAction" android:text="TIME!" />
+        <Button android:id="@+id/ota_quick_plan" style="@style/OtaAction" android:text="PLAN" />
+        <Button android:id="@+id/ota_quick_blast" style="@style/OtaAction" android:text="BLAST"
+            android:layout_marginEnd="0dp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/ota_scroll"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout
+            android:id="@+id/ota_content"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/ota_compose"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <EditText
+            android:id="@+id/ota_command_input"
+            android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
+            android:background="@drawable/message_search_background"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:hint="@string/ota_command_field" android:textColorHint="#AAB6C6"
+            android:textColor="#F0F3F8" android:textSize="14sp"
+            android:inputType="text" android:imeOptions="actionSend"
+            android:maxLength="@integer/aprs_message_limit" />
+        <Button android:id="@+id/ota_command_templates" style="@style/OtaAction"
+            android:layout_width="44dp" android:layout_weight="0"
+            android:layout_marginStart="6dp" android:layout_marginEnd="0dp"
+            android:text="★" android:contentDescription="@string/ota_templates" />
+        <Button android:id="@+id/ota_command_send" style="@style/OtaAction"
+            android:layout_width="72dp" android:layout_weight="0"
+            android:layout_marginStart="6dp" android:layout_marginEnd="0dp"
+            android:text="@string/ota_send" />
+    </LinearLayout>
+</LinearLayout>

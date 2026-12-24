@@ -95,6 +95,18 @@
         android:excludeFromRecents="true"
         android:configChanges="orientation|keyboardHidden|screenSize" />
     <receiver android:name=".MessageReplyReceiver" android:exported="false" />
+	<activity android:name=".OtaActivity" android:label="@string/ota_title"
+		android:windowSoftInputMode="stateHidden|adjustResize"
+		android:exported="false"
+		android:theme="@style/SectionHeaderTheme"
+		android:launchMode="singleTop"
+		android:parentActivityName=".HubActivity"
+		android:configChanges="orientation|keyboardHidden|screenSize" />
+	<activity android:name=".OtaPrefs" android:label="@string/ota_settings"
+		android:exported="false"
+		android:theme="@style/ModernSettingsTheme"
+		android:launchMode="singleTop"
+		android:parentActivityName=".OtaActivity" />
 	<activity android:name=".PrefsAct" android:label="@string/app_prefs"
 		android:theme="@style/MainSettingsTheme"
 		android:parentActivityName=".HubActivity"

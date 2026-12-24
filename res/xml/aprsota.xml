@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="@string/ota_title">
+        <CheckBoxPreference
+            android:key="ota_auto_beacon"
+            android:title="@string/ota_auto_beacon"
+            android:summary="@string/ota_auto_beacon_summary"
+            android:defaultValue="true" />
+        <de.duenndns.EditTextPreferenceWithValue
+            android:key="ota_chase_message"
+            android:title="@string/ota_chase_message"
+            android:summary="@string/ota_message_summary"
+            android:dialogTitle="@string/ota_chase_message"
+            android:singleLine="true" />
+        <de.duenndns.EditTextPreferenceWithValue
+            android:key="ota_qsl_message"
+            android:title="@string/ota_qsl_message"
+            android:summary="@string/ota_message_summary"
+            android:dialogTitle="@string/ota_qsl_message"
+            android:singleLine="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/ota_api">
+        <EditTextPreference
+            android:key="ota_api_token"
+            android:title="@string/ota_api_token"
+            android:summary="@string/ota_api_token_summary"
+            android:dialogTitle="@string/ota_api_token"
+            android:inputType="textPassword" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/ota_logbooks">
+        <de.duenndns.ListPreferenceWithValue
+            android:key="ota_band"
+            android:title="@string/ota_band"
+            android:summary="@string/ota_band_summary"
+            android:entries="@array/ota_bands"
+            android:entryValues="@array/ota_bands"
+            android:defaultValue="2m"
+            android:dialogTitle="@string/ota_band" />
+        <EditTextPreference
+            android:key="ota_qrz_key"
+            android:title="@string/ota_qrz_key"
+            android:summary="@string/ota_qrz_key_summary"
+            android:dialogTitle="@string/ota_qrz_key"
+            android:inputType="textPassword" />
+        <Preference
+            android:key="ota_test_qrz"
+            android:title="@string/ota_test_qrz" />
+        <de.duenndns.EditTextPreferenceWithValue
+            android:key="ota_eqsl_user"
+            android:title="@string/ota_eqsl_user"
+            android:dialogTitle="@string/ota_eqsl_user"
+            android:singleLine="true" />
+        <EditTextPreference
+            android:key="ota_eqsl_password"
+            android:title="@string/ota_eqsl_password"
+            android:dialogTitle="@string/ota_eqsl_password"
+            android:inputType="textPassword" />
+        <Preference
+            android:key="ota_test_eqsl"
+            android:title="@string/ota_test_eqsl" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

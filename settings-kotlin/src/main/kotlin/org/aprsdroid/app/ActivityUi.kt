@@ -255,6 +255,7 @@ class ActivityUi(private val activity: Activity, private val loading: LoadingInd
                 editDatabase(AprsService.MSG_PRIV_INTENT) { it.deleteAllMessages() }
             }
             R.id.about -> aboutDialog()
+            R.id.aprsota -> openAppScreen(Intent(activity, OtaActivity::class.java))
             R.id.age -> ageDialog()
             R.id.sortby -> sortDialog()
             R.id.hub, R.id.log, R.id.conversations, R.id.map, R.id.preferences -> openSection(item.itemId)

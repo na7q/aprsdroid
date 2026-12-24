@@ -45,7 +45,20 @@ class AprsService : Service(), PacketServiceHost {
             sendPacket(packet)
             sendIsPacket(packet.toString())
         }
+
+        override fun otaAcknowledged(id: String) {
+            otaPending.remove(id)?.let(handler::removeCallbacks)
+            OtaController.get(this@AprsService).answered(id)
+        }
+
+        override fun otaPrompted() {
+            if (OtaStore.open(this@AprsService).settings.getBoolean(OtaStore.AUTO_BEACON, true)) sendOtaBeacon()
+        }
     }) }
+    private val otaSender by lazy { OtaSender() }
+    /** Unacknowledged OTA commands, by message number. */
+    private val otaPending = mutableMapOf<String, Runnable>()
+    private var otaNumber = 0
     private val messageReceiver by lazy { messages.createMessageNotifier() }
     private val locationSource by lazy { LocationSource.create(object : LocationTrackingHost {
         override val context: Context get() = this@AprsService
@@ -290,7 +303,63 @@ class AprsService : Service(), PacketServiceHost {
     override fun onBind(intent: Intent?): IBinder? = when (intent?.action) {
         OBJECT_PUBLISH_BIND -> objectPublisher
         STATUS_SEND_BIND -> statusSender
+        OTA_BIND -> otaSender
         else -> null
+    }
+
+    internal inner class OtaSender : android.os.Binder() {
+        /** Transmits a command to the OTA bot; returns why it could not, or null. */
+        fun send(input: String): String? {
+            val text = OtaProtocol.words(input).joinToString(" ")
+            val command = OtaProtocol.commandOf(text)
+            if (!OtaProtocol.isValidText(text)) return getString(R.string.ota_error_text)
+            val call = prefs.getCallSsid()
+            if (call.isBlank() || OtaProtocol.baseCall(call) == "N0CALL") return getString(R.string.ota_error_call)
+            if (!canPublishObjects()) return getString(R.string.ota_error_tracking)
+            if (OtaProtocol.isRfOnly(command) && aprsIsPrimary) return getString(R.string.ota_error_rf, command)
+            val controller = OtaController.get(this@AprsService)
+            val wait = controller.limiter.waitFor(command, System.currentTimeMillis())
+            if (wait > 0) return getString(R.string.ota_error_wait, command, (wait + 999) / 1000)
+            val id = "o" + (++otaNumber % 1000)
+            otaPending.remove(id)?.let(handler::removeCallbacks)
+            transmitOta(text, command, id, OTA_RETRIES)
+            controller.sent(text)
+            controller.expect(id, text)
+            return null
+        }
+
+        /** Sends the position report the bot asked for; returns why it could not, or null. */
+        fun beacon(): String? = if (sendOtaBeacon()) null else getString(R.string.ota_error_beacon)
+    }
+
+    private fun transmitOta(text: String, command: String, id: String, retries: Int) {
+        // A retry that falls while the link is down is skipped, not the ones after it.
+        if (canPublishObjects()) {
+            val packet = newPacket(MessagePacket(OtaProtocol.BOT, text, id))
+            sendPacket(packet)
+            // HOST and QSL are never copied to APRS-IS.
+            if (!OtaProtocol.isRfOnly(command)) sendIsPacket(packet.toString())
+        }
+        val retry = Runnable {
+            if (running && retries > 0) {
+                transmitOta(text, command, id, retries - 1)
+            } else {
+                // The last try has had its time to be acknowledged.
+                otaPending.remove(id)
+                OtaController.get(this).unanswered(id)
+            }
+        }
+        otaPending[id] = retry
+        handler.postDelayed(retry, OTA_RETRY_MS)
+    }
+
+    private fun sendOtaBeacon(): Boolean {
+        if (!canPublishObjects()) return false
+        val controller = OtaController.get(this)
+        val location = OtaLocation.lastKnown(this, prefs) ?: return false
+        postLocation(location)
+        controller.note(getString(R.string.ota_beacon_sent))
+        return true
     }
 
     internal inner class StatusSender : android.os.Binder() {
@@ -435,6 +504,9 @@ class AprsService : Service(), PacketServiceHost {
     override fun onDestroy() {
         clearObjectRepeats()
         clearStatusRepeat()
+        otaPending.values.forEach(handler::removeCallbacks)
+        otaPending.clear()
+        OtaController.get(this).stopWaiting()
         val previous = poster
         running = false
         link_error = 0
@@ -735,6 +807,8 @@ class AprsService : Service(), PacketServiceHost {
 
         private const val TAG = "APRSdroid.Service"
         private const val DIGIPEATED = "Digipeated"
+        private const val OTA_RETRIES = 2
+        private const val OTA_RETRY_MS = 30_000L
         private const val IS_TO_RF = "APRS-IS > RF"
         const val PACKAGE = "org.aprsdroid.app"
         const val SERVICE = "$PACKAGE.SERVICE"
@@ -742,6 +816,7 @@ class AprsService : Service(), PacketServiceHost {
         const val SERVICE_SEND_PACKET = "$PACKAGE.SEND_PACKET"
         internal const val STATUS_SEND_BIND = "$PACKAGE.STATUS_SEND_BIND"
         internal const val OBJECT_PUBLISH_BIND = "$PACKAGE.OBJECT_PUBLISH_BIND"
+        internal const val OTA_BIND = "$PACKAGE.OTA_BIND"
         const val SERVICE_FREQUENCY = "$PACKAGE.FREQUENCY"
         const val SERVICE_STOP = "$PACKAGE.SERVICE_STOP"
         const val SERVICE_STARTED = "$PACKAGE.SERVICE_STARTED"
